@@ -88,7 +88,7 @@ Item {
         required property string title
         required property string summary
         required property bool blocked
-        readonly property alias hovered: card.hovered
+        readonly property alias hovered: shapeCard.hovered
         readonly property bool chosen: root.currentValue === shell.value
         property real inset: shell.chosen ? root.ringRoom : 0
         Behavior on inset {
@@ -111,7 +111,7 @@ Item {
         }
 
         CardButton {
-            id: card
+            id: shapeCard
             anchors.fill: parent
             // Edge to edge with the page's other blocks while unchosen; chosen, it draws
             // in by the ring's room and the ring takes the edge.

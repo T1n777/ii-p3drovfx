@@ -575,9 +575,9 @@ Item {
             title: Translation.tr("Behavior & Interactions")
 
             BarPair {
-                id: pair3
+                id: pairBehavior
                 ConfigSwitch {
-                    groupHorizontal: pair3.horizontal
+                    groupHorizontal: pairBehavior.horizontal
                     buttonIcon: "swap_vert"
                     text: Translation.tr("Scroll actions")
                     checked: barConfigRoot.bar.enableVolumeScroll || barConfigRoot.bar.enableBrightnessScroll
@@ -595,7 +595,7 @@ Item {
                     }
                 }
                 ConfigSwitch {
-                    groupHorizontal: pair3.horizontal
+                    groupHorizontal: pairBehavior.horizontal
                     buttonIcon: "left_click"
                     text: Translation.tr("Click bar to open sidebars")
                     checked: barConfigRoot.bar.sidebarClickOpen
