@@ -42,6 +42,11 @@ hl.bind("SUPER + ALT + A", hl.dsp.global("quickshell:sidebarLeftToggleDetach"))
 hl.bind("SUPER + B", hl.dsp.global("quickshell:sidebarLeftToggle"))
 hl.bind("SUPER + O", hl.dsp.global("quickshell:sidebarLeftToggle"))
 hl.bind("SUPER + N", hl.dsp.global("quickshell:sidebarRightToggle"), { description = "Shell: Toggle right sidebar" })
+-- Dynamic Island: Copilot key toggles widgets dashboard (hardware emits Super+Shift+F23 or F23)
+hl.bind("SUPER + SHIFT + F23", hl.dsp.global("quickshell:dynamicIslandDashboardToggle"),
+    { description = "Dynamic Island: Toggle widgets dashboard" })
+hl.bind("F23", hl.dsp.global("quickshell:dynamicIslandDashboardToggle"),
+    { description = "Dynamic Island: Toggle widgets dashboard" })
 --##! Modules
 hl.bind("SUPER + Slash", hl.dsp.global("quickshell:cheatsheetToggle"), { description = "Shell: Toggle cheatsheet" })
 -- Super+Shift+N is already Next track, further down. The notes keep the same letter
