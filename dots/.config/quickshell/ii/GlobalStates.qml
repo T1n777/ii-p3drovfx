@@ -852,6 +852,35 @@ Singleton {
     // it. The one derivation the theme sites are meant to read, so the preview
     // can never show the lock's wallpaper under the desktop's palette.
     readonly property bool lockLookActive: root.screenLocked || root.editLockLayout
+    // The lock's look on ONE screen. The real lock is every screen; Edit
+    // Mode's preview is only the screen being edited. Read globally, the
+    // other monitor ran the lock's blur, vignette, widget layout and bar
+    // transition for a tab it does not show - every window on both screens
+    // redrew on each tab switch. Theme sites stay on lockLookActive: there is
+    // one palette.
+    function lockLookFor(screenName) {
+        return root.screenLocked || (root.editLockLayout && root.editModeMonitor === screenName);
+    }
+    // The bars' lock transition per screen. The progress is one animated
+    // scalar, so the screen a preview belongs to is latched while it runs and
+    // kept until the bars are back: unlatched the moment the tab flips, the
+    // other screens would snap to the progress mid-fade.
+    property string _lockBarPreviewScreen: ""
+    function _latchLockBarPreviewScreen() {
+        if (root.editLockLayout && !root.screenLocked)
+            root._lockBarPreviewScreen = root.editModeMonitor;
+    }
+    onEditLockLayoutChanged: root._latchLockBarPreviewScreen()
+    onEditModeMonitorChanged: root._latchLockBarPreviewScreen()
+    onLockBarTransitionProgressChanged: {
+        if (root.lockBarTransitionProgress === 0 && !root.editLockLayout)
+            root._lockBarPreviewScreen = "";
+    }
+    function lockBarProgressFor(screenName) {
+        if (root._lockBarPreviewScreen !== "" && screenName !== root._lockBarPreviewScreen)
+            return 0;
+        return root.lockBarTransitionProgress;
+    }
 
     // The edge each dock occupies, published by the dock window itself
     // (screen name -> { side, thickness }). The dock is the one place that
@@ -1092,7 +1121,20 @@ Singleton {
     signal collapseIslandRequested()
     function collapseDynamicIsland(): void {
         root.superDown = false;
+        root.islandDashboardMonitors = [];
+        root.islandDashboardOpen = false;
         collapseIslandRequested();
+    }
+
+    // Dynamic Island widgets dashboard coordination
+    signal toggleIslandDashboardRequested()
+    property bool _islandDashboardWasOpenOnToggle: false
+    function toggleDynamicIslandDashboard(): void {
+        root._islandDashboardWasOpenOnToggle = root.islandDashboardOpen;
+        toggleIslandDashboardRequested();
+        Qt.callLater(() => {
+            root._islandDashboardWasOpenOnToggle = false;
+        });
     }
 
     // The live docks, newest last: the Settings dock preview reads the first one's
@@ -1136,6 +1178,11 @@ Singleton {
     // parking away from it takes the guide off the screen it is guiding.
     property bool _editKeepWorkspace: false
 
+    // Emitted just before `editMode` turns true, so work that has to be done
+    // before the mode's entrance animation starts (the chrome compiling its
+    // surface on the first entry) runs ahead of `editProgress` moving.
+    signal editModeOpening()
+
     function openEditMode(monitor = "", keepWorkspace = false) {
         if (root.editMode)
             return;
@@ -1151,6 +1198,7 @@ Singleton {
         root.editModeMonitor = monitor !== "" ? monitor
             : (Hyprland.focusedMonitor?.name ?? Quickshell.primaryScreen?.name ?? "");
         root._editKeepWorkspace = keepWorkspace;
+        root.editModeOpening();
         root.editMode = true;
     }
 
@@ -1165,7 +1213,7 @@ Singleton {
             return;
         // The bar and the dock are no part of the lock's face: asking for one
         // of them from the lock preview means the desktop.
-        if (root.editLockPreview && section !== "widgets" && section !== "lock" && section !== "style" && section !== "wallpaper")
+        if (root.editLockPreview && section !== "widgets" && section !== "lock")
             root.editTab = EditModeLogic.desktopTab;
         if (root.editAodPreview && section !== "widgets" && section !== "aod")
             root.editTab = EditModeLogic.desktopTab;
@@ -1377,6 +1425,7 @@ Singleton {
             // never reaches the workspaceNumber shortcut and superDown latches.
             root.superDown = false;
             if (root.screenLocked) {
+                root._lockBarPreviewScreen = "";
                 root.editMode = false;
                 return;
             }
@@ -1797,6 +1846,8 @@ Singleton {
 
     // LocalSend transfer popup
     property bool localSendPopupOpen: false
+    /** A file arriving from the ii tools app ("Send to PC"); IiLinkService.transfer has it. */
+    property bool phoneFilePopupOpen: false
     property var localSendPopupTransfer: null
     // Search's "Send with LocalSend" asks the dashboard to show its dialog. A
     // flag rather than a signal: the dashboard content may not exist until the
@@ -2905,7 +2956,40 @@ Singleton {
 
     /** Whether the island, rather than the right sidebar, holds the quick settings. */
     property bool islandOwnsDashboard: false
+    property var islandDashboardMonitors: []
     property bool islandDashboardOpen: false
+
+    function setIslandDashboardActiveForScreen(screenName: string, active: bool): void {
+        if (!screenName)
+            return;
+        let list = (root.islandDashboardMonitors ?? []).slice();
+        const index = list.indexOf(screenName);
+        if (active && index === -1) {
+            list.push(screenName);
+        } else if (!active && index !== -1) {
+            list.splice(index, 1);
+        }
+        root.islandDashboardMonitors = list;
+        root.islandDashboardOpen = list.length > 0;
+    }
+
+    onIslandDashboardOpenChanged: {
+        if (!root.islandDashboardOpen && (root.islandDashboardMonitors ?? []).length > 0)
+            root.islandDashboardMonitors = [];
+    }
+
+    // When any primary app window or launcher surface opens, suppress stray Super release triggers
+    property double lastOverviewToggleTime: 0
+    onWallpaperSelectorOpenChanged: if (root.wallpaperSelectorOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onSessionOpenChanged: if (root.sessionOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onSettingsOpenChanged: if (root.settingsOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onNotesAppOpenChanged: if (root.notesAppOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onClockAppOpenChanged: if (root.clockAppOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onEasyEffectsAppOpenChanged: if (root.easyEffectsAppOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onUsageOpenChanged: if (root.usageOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onModesOpenChanged: if (root.modesOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onHealthAppOpenChanged: if (root.healthAppOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onCheatsheetOpenChanged: if (root.cheatsheetOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
 
     function openIslandPage(pageId) {
         root.islandDashboardPage = pageId;
@@ -3411,6 +3495,10 @@ Singleton {
     }
 
     onOverviewOpenChanged: {
+        if (root.overviewOpen) {
+            root.superReleaseMightTrigger = false;
+            root.lastOverviewToggleTime = Date.now();
+        }
         if (root.overviewUsesAppDrawer) {
             // overviewOpen remains the compatibility boundary for existing
             // callers. Mirror it into the selected implementation, while
@@ -3661,6 +3749,43 @@ Singleton {
         description: "Closes left sidebar on press"
         onPressed: {
             root.sidebarLeftOpen = false;
+        }
+    }
+
+    // Dynamic Island Global Shortcuts
+    GlobalShortcut {
+        name: "dynamicIslandDashboardToggle"
+        description: "Toggles the dynamic island widgets dashboard"
+        onPressed: {
+            root.toggleDynamicIslandDashboard();
+        }
+    }
+
+    GlobalShortcut {
+        name: "dynamicIslandDashboardToggleRelease"
+        description: "Toggles the dynamic island widgets dashboard on release"
+
+        property int _lastToggleTime: 0
+
+        onPressed: {
+            // Note: workspaceNumber arms superReleaseMightTrigger on key down.
+            // Do not re-arm here since release binds trigger onPressed on key release.
+        }
+
+        onReleased: {
+            const now = Date.now();
+            if (now - _lastToggleTime < 50)
+                return;
+            _lastToggleTime = now;
+
+            if (now - root.lastOverviewToggleTime < 450)
+                return;
+
+            if (!root.superReleaseMightTrigger) {
+                root.superReleaseMightTrigger = true;
+                return;
+            }
+            root.toggleDynamicIslandDashboard();
         }
     }
 

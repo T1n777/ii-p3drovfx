@@ -75,6 +75,33 @@ Singleton {
         return root.legacy.centerInBar === true;
     }
 
+    readonly property bool onlyShowOnSingleMonitor: {
+        if (!Config.ready)
+            return false;
+        if (root.modern && root.modern.monitor)
+            return root.modern.monitor.followFocus === false;
+        return (root.legacy && root.legacy.onlyShowOnSingleMonitor === true);
+    }
+
+    readonly property string singleMonitorName: {
+        if (!Config.ready)
+            return "";
+        if (root.modern && root.modern.monitor && root.modern.monitor.name)
+            return root.modern.monitor.name;
+        return (root.legacy && root.legacy.singleMonitorName) ? root.legacy.singleMonitorName : "";
+    }
+
+    function isScreenAllowed(screenName) {
+        if (!root.enabled)
+            return false;
+        if (!root.onlyShowOnSingleMonitor)
+            return true;
+        const target = root.singleMonitorName;
+        if (target && target !== "")
+            return screenName === target;
+        return screenName === (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "");
+    }
+
     /**
      * The outer shell: "notch" (attached to the edge), "sculpted" (a notch whose
      * sides are one long S) or "island" (a floating pill). Only the shell changes;
@@ -106,6 +133,13 @@ Singleton {
      */
     readonly property bool holdToReveal: Config.ready
         && (Config.options.dynamicIsland?.behavior?.holdToReveal === true)
+    /**
+     * Click to open the dashboard: a hover never opens it, a left click on the island
+     * does. Activities with an expanded card still expand on hover. Replaces hold to
+     * reveal, which is a hover gesture.
+     */
+    readonly property bool clickToOpenDashboard: Config.ready
+        && (Config.options.dynamicIsland?.behavior?.clickToOpenDashboard === true)
     /** How long that hold is, in milliseconds. */
     readonly property int holdToRevealMs: {
         const value = Config.ready ? Config.options.dynamicIsland?.behavior?.holdToRevealMs : undefined;
@@ -144,7 +178,7 @@ Singleton {
      * left the bubble sitting there. Click to expand is not a hover affordance, so it
      * falls back to the delay.
      */
-    readonly property int revealDwellMs: (root.holdToReveal && !root.clickToExpand)
+    readonly property int revealDwellMs: (root.holdToReveal && !root.clickToExpand && !root.clickToOpenDashboard)
         ? root.holdToRevealMs : root.hoverExpandDelayMs
 
     /**
@@ -215,6 +249,8 @@ Singleton {
     readonly property bool ownsOsd: root.enabled && root.widgetEnabled("osd")
     readonly property bool ownsModeFlash: root.enabled
     readonly property bool ownsBluetoothPopup: root.enabled && root.widgetEnabled("bluetooth")
+    /** Calls: the island's card; otherwise the corner popup (phoneCallPopup). */
+    readonly property bool ownsPhoneCall: root.enabled && root.widgetEnabled("phoneCall")
     readonly property bool ownsKeyboardPopup: root.enabled && root.widgetEnabled("keyboard")
     readonly property bool ownsLocalSendPopup: root.enabled && root.widgetEnabled("localSend")
     /** Whether the drag panel offers a KDE Connect column beside LocalSend. */

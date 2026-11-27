@@ -20,6 +20,10 @@ DYNAMIC_STYLE = (ROOT / "modules/ii/bar/styles/DynamicIslandStyle.qml").read_tex
 BAR_BEHAVIOR = (ROOT / "modules/settings/configs/sections/BarBehaviorSection.qml").read_text(encoding="utf-8")
 BAR_PLACEMENT = (ROOT / "modules/settings/configs/sections/BarPlacementSection.qml").read_text(encoding="utf-8")
 BAR_CONFIG = (ROOT / "modules/settings/configs/BarConfig.qml").read_text(encoding="utf-8")
+INDEX_WORKSPACES = (ROOT / "modules/ii/bar/widgets/workspaces/IndexWorkspaces.qml").read_text(encoding="utf-8")
+NOTCH_CONTENT = (ROOT / "modules/ii/dynamicIsland/styles/notch/NotchContent.qml").read_text(encoding="utf-8")
+NOTCH_RESTING_FACE = (ROOT / "modules/ii/dynamicIsland/styles/notch/NotchRestingFace.qml").read_text(encoding="utf-8")
+SYSTEM_RESOURCES = (ROOT / "modules/common/quickToggles/androidStyle/resources/AndroidSystemResourcesToggle.qml").read_text(encoding="utf-8")
 SHELL_UPDATES = (ROOT / "services/ShellUpdates.qml").read_text(encoding="utf-8")
 SETUP_SCRIPT_PATH = ROOT.parents[3] / "setup-ii-p3drovfx.sh"
 SETUP_SCRIPT = SETUP_SCRIPT_PATH.read_text(encoding="utf-8") if SETUP_SCRIPT_PATH.exists() else ""
@@ -65,11 +69,25 @@ class DynamicIslandEscapeAndSettingsContractTests(unittest.TestCase):
         self.assertIn("Config.options.bar.floatingNotch.autoHide = checked;", BAR_CONFIG)
 
     def test_installer_and_updates_configuration(self):
-        self.assertIn('["dynamic-island"]="https://github.com/imyash0722/ii-p3drovfx-dynamic-island"', SETUP_SCRIPT)
-        self.assertIn('FALLBACK_URL="https://github.com/imyash0722/ii-p3drovfx-dynamic-island"', SETUP_SCRIPT)
+        self.assertIn('["dynamic-island"]="https://github.com/imyash0722/ii-DYNAMiC"', SETUP_SCRIPT)
+        self.assertIn('["https://github.com/imyash0722/ii-p3drovfx-dynamic-island"]="dynamic-island"', SETUP_SCRIPT)
+        self.assertIn('FALLBACK_URL="https://github.com/imyash0722/ii-DYNAMiC"', SETUP_SCRIPT)
         self.assertIn('FALLBACK_BRANCH="dev"', SETUP_SCRIPT)
         self.assertIn('case "dynamic-island":', SHELL_UPDATES)
-        self.assertIn('"ii-p3drovfx-dynamic-island"', SHELL_UPDATES)
+        self.assertIn('"ii-DYNAMiC"', SHELL_UPDATES)
+
+    def test_dynamic_island_uniform_workspace_and_clock_scaling(self):
+        self.assertIn('let widest = wsModel.labelFor(10) || "10";', INDEX_WORKSPACES)
+        self.assertIn('readonly property real workspaceTargetWidth:', NOTCH_CONTENT)
+        self.assertIn('id: workspacePrefetchLoader', NOTCH_CONTENT)
+        self.assertIn('workspaceWidth: content.workspaceTargetWidth', NOTCH_CONTENT)
+        self.assertIn('property real workspaceWidth:', NOTCH_RESTING_FACE)
+        self.assertIn('readonly property real soloClockSize:', NOTCH_RESTING_FACE)
+        self.assertIn('Behavior on font.pixelSize {', NOTCH_RESTING_FACE)
+
+    def test_system_resources_widget_50_percent_roundness(self):
+        self.assertIn("Appearance.rounding.large) * 0.5", SYSTEM_RESOURCES)
+        self.assertIn("Appearance.rounding.normal) * 0.5", SYSTEM_RESOURCES)
 
 
 if __name__ == "__main__":

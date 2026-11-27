@@ -144,7 +144,7 @@ Scope {
      * moment, and the resting face with its side widgets comes back after. An
      * agent asking for approval is not a side glance and takes the island.
      */
-    readonly property var sideActivities: ["media", "ai", "recording", "timer", "mode", "update", "earbuds", "weather", "batteryGlance",
+    readonly property var sideActivities: ["media", "ai", "recording", "timer", "mode", "update", "earbuds", "weather", "batteryGlance", "date",
         "reminderSoon", "privacy", "discordVoice", "phoneMirror", "phoneLink", "phoneCall", "sports", "phoneLive", "systemTray", "easyEffects"]
 
     /** The resting face's height: what the clock face is sized to, never the live height. */
@@ -194,13 +194,6 @@ Scope {
         && (root.dashboardRequested || root.pagedId === "dashboard" || root.dashboardPinned
             || (root.expanded && (!root.hasExpanded || root.dashboardClicked)))
 
-    Binding {
-        target: GlobalStates
-        property: "islandDashboardOpen"
-        value: root.dashboardActive
-        restoreMode: Binding.RestoreBindingOrValue
-    }
-
     /**
      * Editing the dashboard holds it open: the pointer leaving to reach the tray or a
      * resize handle must not collapse the island in the middle of an edit.
@@ -228,6 +221,14 @@ Scope {
         function onIslandDashboardPageChanged() {
             root.consumeDashboardPage();
         }
+        function onToggleIslandDashboardRequested() {
+            if (root.searchActive || GlobalStates.overviewOpen)
+                root.collapseToClock();
+            else if (root.dashboardActive)
+                root.dismissDashboard();
+            else
+                root.openDashboard();
+        }
     }
 
     /**
@@ -238,29 +239,47 @@ Scope {
      * is the same move a click away makes.
      */
     function openDashboard() {
+        if (GlobalStates.islandDashboardOpen || GlobalStates._islandDashboardWasOpenOnToggle)
+            return;
+        const focusedName = Hyprland.focusedMonitor?.name ?? "";
+        const screenName = root.targetScreen?.name ?? "";
+        const isFocused = Quickshell.screens.length <= 1
+            || (focusedName !== "" && focusedName === screenName)
+            || (focusedName === "" && root.isPrimaryIsland);
+        if (!isFocused)
+            return;
+
+        root.preferClockFace = false;
+        root.expandSuppressed = false;
         root.dashboardRequested = true;
+        Qt.callLater(() => {
+            if (fullWindow)
+                fullWindow.forceActiveFocus();
+        });
     }
 
-    IpcHandler {
-        target: "dynamicIsland"
+    readonly property bool isPrimaryIsland: !root.screenOverride || root.screenOverride.name === (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")
 
-        function collapseToClock(): void {
-            root.collapseToClock();
-        }
-        function collapse(): void {
-            root.collapseToClock();
-        }
-        function openDashboard(): void {
-            root.openDashboard();
-        }
-        function closeDashboard(): void {
-            root.dismissDashboard();
-        }
-        function toggleDashboard(): void {
-            if (root.dashboardActive)
-                root.dismissDashboard();
-            else
+    Loader {
+        active: root.isPrimaryIsland
+        sourceComponent: IpcHandler {
+            target: "dynamicIsland"
+
+            function collapseToClock(): void {
+                GlobalStates.collapseDynamicIsland();
+            }
+            function collapse(): void {
+                GlobalStates.collapseDynamicIsland();
+            }
+            function openDashboard(): void {
                 root.openDashboard();
+            }
+            function closeDashboard(): void {
+                root.dismissDashboard();
+            }
+            function toggleDashboard(): void {
+                GlobalStates.toggleDynamicIslandDashboard();
+            }
         }
     }
 
@@ -297,6 +316,12 @@ Scope {
      * it off.
      */
     readonly property bool holdToReveal: IslandPolicy.holdToReveal && !root.clickToExpand
+        && !root.clickOpensDashboard
+    /**
+     * The dashboard only opens on a left click; see IslandPolicy.clickToOpenDashboard.
+     * Click to expand already makes every expansion a click, so it takes precedence.
+     */
+    readonly property bool clickOpensDashboard: IslandPolicy.clickToOpenDashboard && !root.clickToExpand
     readonly property int holdRevealMs: IslandPolicy.holdToRevealMs
     /**
      * How much bigger the island gets by the end of the hold. A face that expands in
@@ -429,6 +454,64 @@ Scope {
         // A dashboard that was asked for from outside has no hover to drop, so the
         // request is the thing to end; see `dashboardRequested`.
         root.dashboardRequested = false;
+    }
+
+    /**
+     * Type-to-search from the main widgets dashboard menu.
+     * When the user starts typing any printable character while the main dashboard is up,
+     * the island immediately transitions to Search, seeds the query, and focuses the field.
+     */
+    function handleDashboardTypeToSearch(event) {
+        if (!root.dashboardActive || root.searchActive) {
+            if (root.searchActive) {
+                if (event.modifiers & Qt.ControlModifier || event.modifiers & Qt.AltModifier || event.modifiers & Qt.MetaModifier)
+                    return false;
+                if (event.key === Qt.Key_Escape || event.key === Qt.Key_Tab || event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Delete)
+                    return false;
+                if (notchContent && notchContent.searchItem) {
+                    notchContent.searchItem.focusSearchInput();
+                    if (event.key === Qt.Key_Backspace) {
+                        const input = notchContent.searchItem.searchBar?.searchInput;
+                        if (input && input.text.length > 0) {
+                            notchContent.searchItem.setSearchingText(input.text.slice(0, -1));
+                            event.accepted = true;
+                            return true;
+                        }
+                        return false;
+                    }
+                    const text = String(event.text ?? "");
+                    if (text.length > 0 && text.charCodeAt(0) >= 0x20) {
+                        if (GlobalStates.activeSearchQuery.length > 0) {
+                            GlobalStates.activeSearchQuery += text;
+                        } else {
+                            const input = notchContent.searchItem.searchBar?.searchInput;
+                            const cur = input ? input.text : (notchContent.searchItem.searchingText || "");
+                            notchContent.searchItem.setSearchingText(cur + text);
+                        }
+                        event.accepted = true;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        if (notchContent.dashboardGridEditing || notchContent.dashboardWantsKeyboard || notchContent.pendingPage.pageId !== "")
+            return false;
+        if (event.modifiers & Qt.ControlModifier || event.modifiers & Qt.AltModifier || event.modifiers & Qt.MetaModifier)
+            return false;
+        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Tab || event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete)
+            return false;
+        const text = String(event.text ?? "");
+        if (text.length > 0 && text.trim().length > 0) {
+            root.dismissDashboard();
+            GlobalStates.superReleaseMightTrigger = false;
+            GlobalStates.lastOverviewToggleTime = Date.now();
+            GlobalStates.activeSearchQuery = text;
+            GlobalStates.openSearch();
+            event.accepted = true;
+            return true;
+        }
+        return false;
     }
 
     // A turn later: `interruptsActive` follows `pagedId` (through the explicit
@@ -600,6 +683,9 @@ Scope {
         // The island's own pointer only: a bubble expands itself, never the island.
         hovered: (containerHover.hovered || (maskTargetTopHover?.hovered ?? false)) && root.pointerOnBody
         blocked: root.explicitSurfaceActive || root.expandSuppressed || root.faceClosedUnderPointer
+            // Click to open the dashboard: a hover only expands a face that has an
+            // expanded card; over anything else it would have been the dashboard.
+            || (root.clickOpensDashboard && !root.hasExpanded)
             // A face made of buttons: the pointer is there to press one.
             || IslandRegistry.isInteractive(root.pagedId)
         // `velocity.length` is a *method* on the vector, not a number: assigning it
@@ -1275,8 +1361,11 @@ Scope {
     readonly property bool oledSaverHere: !!root.targetScreen
         && (GlobalStates.oledSaverMonitors ?? []).includes(root.targetScreen.name)
     property real oledFade: root.oledSaverHere ? 0 : 1
-    // The screen the island lives on: the focused one, or the pinned one.
+    property ShellScreen screenOverride: null
+    // The screen the island lives on: screenOverride if provided, otherwise the focused or pinned one.
     readonly property var targetScreen: {
+        if (root.screenOverride)
+            return root.screenOverride;
         if (!Config.options.bar.floatingNotch.onlyShowOnSingleMonitor) {
             const focused = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
             return Quickshell.screens.find(s => s.name === focused)
@@ -1305,7 +1394,7 @@ Scope {
 
     readonly property bool localIslandRevealed: root.edgeRevealed || hoverIntent.hovered || root.hoverLinger
         || root.eventRevealed || root.hasUrgentActivity || root.anyBubbleHovered || (root.expandedBubbleId !== "")
-        || root.searchActive || root.wallpaperActive || root.sessionActive || root.dashboardPinned || root.windowSwitcherActive
+        || root.searchActive || root.wallpaperActive || root.sessionActive || root.dashboardActive || root.dashboardPinned || root.windowSwitcherActive
         || root.askpassActive || (controller.sources.askpass && controller.sources.askpass.active)
         || (root.preferClockFace && root.islandShellHovered)
 
@@ -1326,7 +1415,7 @@ Scope {
     readonly property bool hidden: {
         // Alt+Tab included: over a fullscreen window and under auto-hide alike, the
         // switcher is the reason the user is looking at the island.
-        if (root.searchActive || root.wallpaperActive || root.sessionActive || root.dashboardPinned
+        if (root.searchActive || root.wallpaperActive || root.sessionActive || root.dashboardActive || root.dashboardPinned
                 || root.windowSwitcherActive)
             return false;
         // A password prompt is never hidden: not by auto-hide, not by a fullscreen window.
@@ -1807,10 +1896,12 @@ Scope {
             root.collapseToClock();
     }
     Component.onDestruction: {
+        GlobalStates.setIslandDashboardActiveForScreen(root.targetScreen?.name ?? "", false);
         if (GlobalStates.islandWindow === win)
             GlobalStates.islandWindow = null;
         if (root.centerInBar) {
             GlobalStates.reportTopShellHover("island_" + (win.screen ? win.screen.name : ""), false);
+            IslandGeometry.setCenterWidth(win.screen ? win.screen.name : "", 0);
         }
     }
     // An activity skipped because it was open gets its turn once the island closes.
@@ -1929,7 +2020,16 @@ Scope {
     }
     onWallpaperActiveChanged: if (root.wallpaperActive) root.expandedBubbleId = ""
     onSessionActiveChanged: if (root.sessionActive) root.expandedBubbleId = ""
-    onDashboardActiveChanged: if (root.dashboardActive) root.expandedBubbleId = ""
+    onDashboardActiveChanged: {
+        GlobalStates.setIslandDashboardActiveForScreen(root.targetScreen?.name ?? "", root.dashboardActive);
+        if (root.dashboardActive) {
+            root.expandedBubbleId = "";
+            Qt.callLater(() => {
+                if (fullWindow)
+                    fullWindow.forceActiveFocus();
+            });
+        }
+    }
     // The comment above always promised this one and the handler never existed: the
     // bubble's own fold path cannot serve it, because an open card collapsing when
     // the island hides runs through `shown`, which the hidden island has already
@@ -2119,9 +2219,22 @@ Scope {
             anchors.fill: parent
             focus: true
 
+            Keys.onPressed: event => {
+                root.handleDashboardTypeToSearch(event);
+            }
+
             Keys.onReleased: event => {
                 if (event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R || event.key === Qt.Key_Meta) {
-                    GlobalStates.toggleOverview();
+                    if (Date.now() - GlobalStates.lastOverviewToggleTime < 450) {
+                        event.accepted = true;
+                        return;
+                    }
+                    if (root.searchActive || GlobalStates.overviewOpen)
+                        root.collapseToClock();
+                    else if (root.dashboardActive)
+                        root.dismissDashboard();
+                    else
+                        GlobalStates.toggleOverview();
                     event.accepted = true;
                 }
             }
@@ -2195,6 +2308,12 @@ Scope {
                     win.grabSuspended = true;
                     grabRearm.restart();
                 } else if (root.searchActive) {
+                    if (Date.now() - GlobalStates.lastOverviewToggleTime < 450)
+                        return;
+                    if (fullWindow && fullWindow.Window && fullWindow.Window.active)
+                        return;
+                    if (root.hovered || hoverIntent.hovered || (notchContent && notchContent.searchItem && notchContent.searchItem.searchInputFocused))
+                        return;
                     GlobalStates.closeOverview();
                 }
             }
@@ -2217,7 +2336,11 @@ Scope {
         // editing: it pins the island against the pointer leaving, not against a click.
         // The wallpaper browser needs it too: the surface is only OnDemand, so
         // without the grab it had no keyboard until it was clicked.
-        readonly property bool grabWanted: root.searchActive || root.sessionActive || root.wallpaperActive
+        readonly property bool isSearchMonitor: GlobalStates.activeSearchMonitor === ""
+            || (win.screen && win.screen.name === GlobalStates.activeSearchMonitor)
+            || (root.targetScreen && root.targetScreen.name === GlobalStates.activeSearchMonitor)
+
+        readonly property bool grabWanted: (root.searchActive && win.isSearchMonitor) || root.sessionActive || root.wallpaperActive
             || (root.dashboardActive && !notchContent.dashboardGridEditing)
             || (root.askpassActive && root.askpassFocused)
 
@@ -2365,8 +2488,8 @@ Scope {
                 bodyWidth: notchBody.bodyWidth * container.scale
                 bodyHeight: notchBody.height * container.scale
                 bodyRadius: notchBody.bodyRadius * container.scale
-                reservedRight: (container.x || 0) + (container.width || 0) / 2 + (IslandGeometry.centerWidth || 0) / 2
-                reservedLeft: (container.x || 0) + (container.width || 0) / 2 - (IslandGeometry.centerWidth || 0) / 2
+                reservedRight: (Number(container.x) || 0) + (Number(container.width) || 0) / 2 + (Number(IslandGeometry.centerWidth) || 0) / 2
+                reservedLeft: (Number(container.x) || 0) + (Number(container.width) || 0) / 2 - (Number(IslandGeometry.centerWidth) || 0) / 2
                 surfaceColor: notchBody.color
                 shadowEnabled: notchBody.layer.enabled
                 cutAtEdge: root.sculptedFlare
@@ -2382,9 +2505,22 @@ Scope {
         Item {
             id: container
 
+            Keys.onPressed: event => {
+                root.handleDashboardTypeToSearch(event);
+            }
+
             Keys.onReleased: event => {
                 if (event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R || event.key === Qt.Key_Meta) {
-                    GlobalStates.toggleOverview();
+                    if (Date.now() - GlobalStates.lastOverviewToggleTime < 450) {
+                        event.accepted = true;
+                        return;
+                    }
+                    if (root.searchActive || GlobalStates.overviewOpen)
+                        root.collapseToClock();
+                    else if (root.dashboardActive)
+                        root.dismissDashboard();
+                    else
+                        GlobalStates.toggleOverview();
                     event.accepted = true;
                 }
             }
@@ -2516,6 +2652,9 @@ Scope {
             height: (root.centerInBar && !BarInteraction.autoHide && !root.pillShape) ? root.centerBarProgress * container.animatedHeight : container.animatedHeight
 
             y: {
+                const isOverlay = root.dashboardActive || root.expanded || root.searchActive
+                    || root.wallpaperActive || root.sessionActive || root.askpassActive
+                    || root.colorPickerActive || root.displayModesActive || root.localSendRequestActive;
                 if (root.pillShape) {
                     let shown = root.pillInset;
                     if (!root.centerInBar && root.hasTopBar)
@@ -2526,14 +2665,14 @@ Scope {
                         shown += Config.options.appearance.wrappedFrameThickness;
                     const away = -container.height - 10;
                     if (root.centerInBar)
-                        return shown - root.barHiddenAmount;
+                        return isOverlay ? shown : (shown - root.barHiddenAmount);
                     return root.hidden ? away : shown;
                 }
                 if (root.centerInBar) {
                     let shown = 0;
                     if (root.usingWrappedFrame)
                         shown += Config.options.appearance.wrappedFrameThickness;
-                    return shown - root.barHiddenAmount;
+                    return isOverlay ? shown : (shown - root.barHiddenAmount);
                 }
                 if (root.hidden && !root.centerInBar)
                     return -root.targetHeight - 10;
@@ -2680,13 +2819,17 @@ Scope {
                 // reveal instead of with the width.
                 // The hold's swell counts as width: the bar's groups move aside for it
                 // the same way they do for an activity arriving.
-                value: root.centerInBar
-                    ? 2 * Math.round((root.pillShape
-                        // No shoulders on a pill: only the body takes room in the bar.
-                        ? (container.width - 2 * root.filletSize) * root.centerBarProgress
-                        : container.width) * container.scale / 2)
-                    : 0
+                value: root.publishedCenterWidth
                 restoreMode: Binding.RestoreBindingOrValue
+            }
+            readonly property real publishedCenterWidth: root.centerInBar
+                ? 2 * Math.round((root.pillShape
+                    // No shoulders on a pill: only the body takes room in the bar.
+                    ? (container.width - 2 * root.filletSize) * root.centerBarProgress
+                    : container.width) * container.scale / 2)
+                : 0
+            onPublishedCenterWidthChanged: {
+                IslandGeometry.setCenterWidth(win.screen ? win.screen.name : "", publishedCenterWidth);
             }
             // How far past the island each side's bubbles reach, so the bar keeps clear.
             Binding {
@@ -2884,6 +3027,20 @@ Scope {
                 }
             }
 
+            // Click to open the dashboard: a left click anywhere on the body that is not
+            // already an expanded card (that one has its own handler below) opens it. It
+            // stays until a click lands outside, like a dashboard asked for over IPC.
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                enabled: root.clickOpensDashboard && !root.dashboardActive && !root.inBodyExpanded
+                    && !root.explicitSurfaceActive && !root.expandSuppressed && !root.faceClosedUnderPointer
+                    && !IslandRegistry.isInteractive(root.pagedId) && root.pointerOnBody
+                onTapped: {
+                    if (!notchContent.faceControlHovered)
+                        root.openDashboard();
+                }
+            }
+
             // A hovered card opens the dashboard on a click; its buttons take their own.
             // The handler sees their clicks as well (it only watches the press), so a
             // click on one is skipped here.
@@ -2892,8 +3049,12 @@ Scope {
                 enabled: !root.clickToExpand && root.inBodyExpanded && !root.dashboardActive
                     && IslandRegistry.bodyClickOpensDashboard(root.pagedId) && root.pointerOnBody
                 onTapped: {
-                    if (!notchContent.faceControlHovered)
-                        root.dashboardClicked = true;
+                    if (notchContent.faceControlHovered)
+                        return;
+                    root.dashboardClicked = true;
+                    // Click to open the dashboard: hold it past the pointer leaving.
+                    if (root.clickOpensDashboard)
+                        root.openDashboard();
                 }
             }
 

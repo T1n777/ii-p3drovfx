@@ -142,6 +142,21 @@ Item {
         return (payload && payload.ssid) ? payload.ssid : "";
     }
     property var workspaceWidgetRef: null
+    readonly property real workspaceTargetWidth: {
+        if (content.workspaceWidgetRef && content.workspaceWidgetRef.contentWidth > 0)
+            return Math.max(60, content.workspaceWidgetRef.contentWidth
+                + Math.max(8, content.restingHeight - content.workspaceWidgetRef.contentHeight));
+        return 154;
+    }
+
+    Loader {
+        id: workspacePrefetchLoader
+        active: true
+        visible: false
+        width: 0
+        height: 0
+        source: Quickshell.shellPath("modules/ii/dynamicIsland/widgets/FloatingNotchWorkspaces.qml")
+    }
 
     readonly property bool isSearch: content.displayedId === "search"
     readonly property bool isOsd: content.displayedId === "osd"
@@ -751,12 +766,16 @@ Item {
                 if (!searchLoader.item)
                     return;
                 if (GlobalStates.activeSearchQuery) {
-                    searchLoader.item.setSearchingText(GlobalStates.activeSearchQuery);
+                    const incoming = GlobalStates.activeSearchQuery;
                     GlobalStates.activeSearchQuery = "";
+                    searchLoader.item.setSearchingText(incoming);
                 } else if (GlobalStates.searchPendingPanel !== "") {
                     searchLoader.item.consumePanelIntent();
                 } else if (!GlobalStates.searchPanelActive && searchLoader.item.requestedPanelId === "") {
-                    searchLoader.item.cancelSearch();
+                    const hasLiveText = (searchLoader.item.searchingText && searchLoader.item.searchingText.length > 0)
+                        || (searchLoader.item.searchBar && searchLoader.item.searchBar.searchInput && searchLoader.item.searchBar.searchInput.text.length > 0);
+                    if (!hasLiveText)
+                        searchLoader.item.cancelSearch();
                 }
             }
 
@@ -777,6 +796,18 @@ Item {
                     return;
                 searchLoader.queryTaken = true;
                 searchLoader.takeQuery();
+                searchLoader.item.focusSearchInput();
+            }
+
+            Connections {
+                target: GlobalStates
+                ignoreUnknownSignals: true
+                function onActiveSearchQueryChanged() {
+                    if (GlobalStates.activeSearchQuery && searchLoader.item) {
+                        searchLoader.takeQuery();
+                        searchLoader.item.focusSearchInput();
+                    }
+                }
             }
 
             onVisibleChanged: {
@@ -1039,6 +1070,7 @@ Item {
             restHeight: content.restingHeight
             sportsGame: content.controller.sources.sports.liveGame
             phoneLive: content.controller.sources.phoneLive.current
+            workspaceWidth: content.workspaceTargetWidth
             visible: !content.hasWidget && !content.isSearch && !content.isOsd && !content.isWallpaper
                 && !content.isSession && !content.isColorPicker && !content.isDisplayModes
                 && !content.isLocalSendRequest && !content.isAskpass

@@ -49,6 +49,8 @@ class DynamicIslandOverlayAutohideContractTests(unittest.TestCase):
     def test_notch_island_translates_with_bar_hidden_amount(self):
         self.assertIn("barHiddenAmount", NOTCH_ISLAND)
         self.assertIn("shown - root.barHiddenAmount", NOTCH_ISLAND)
+        self.assertIn("isOverlay ? shown : (shown - root.barHiddenAmount)", NOTCH_ISLAND)
+        self.assertIn("root.dashboardActive || root.dashboardPinned", NOTCH_ISLAND)
         self.assertIn("GlobalStates.islandInBarRevealed", NOTCH_ISLAND)
         self.assertIn("GlobalStates.topShellRevealed", NOTCH_ISLAND)
         self.assertIn("GlobalStates.reportTopShellHover", NOTCH_ISLAND)
@@ -61,6 +63,7 @@ class DynamicIslandOverlayAutohideContractTests(unittest.TestCase):
         self.assertIn("barHiddenProgress", BAR_GRADIENT)
         self.assertIn("isBarHidden", BAR_GRADIENT)
         self.assertIn("1.0 - barOverlayRoot.barHiddenProgress", BAR_GRADIENT)
+        self.assertEqual(BAR_GRADIENT.count("readonly property bool shouldShow:"), 1)
 
     def test_depth_cutout_layer_checks_bar_hidden(self):
         self.assertIn("!GlobalStates.isBarHidden(root.screenName)", DEPTH_CUTOUT)

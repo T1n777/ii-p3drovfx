@@ -72,7 +72,7 @@ Item {
     // ── Balance ──────────────────────────────────────────────────────────────
     /** Who is seated first when several arrive together. */
     readonly property var sideOrder: ["media", "phoneCall", "privacy", "discordVoice", "phoneMirror", "phoneLink", "sports", "phoneLive", "ai", "recording", "timer", "mode", "update", "earbuds", "weather",
-        "batteryGlance", "reminderSoon", "easyEffects"]  // media brings "mediaViz"
+        "batteryGlance", "date", "reminderSoon", "easyEffects"]  // media brings "mediaViz"
     /** Each end's widgets, from the island's edge inwards. */
     property var leftIds: []
     property var rightIds: []
@@ -130,6 +130,7 @@ Item {
         case "weather": return weatherGlance.implicitWidth;
         case "reminderSoon": return reminderGlance.implicitWidth;
         case "batteryGlance": return batteryGlance.implicitWidth;
+        case "date": return dateGlance.implicitWidth;
         case "privacy": return privacyGlance.implicitWidth;
         case "phoneCall": return callGlance.implicitWidth;
         case "sports": return sportsGlance.implicitWidth;
@@ -198,6 +199,7 @@ Item {
         case "weather": return weatherSlot;
         case "reminderSoon": return reminderSlot;
         case "batteryGlance": return batteryGlanceSlot;
+        case "date": return dateSlot;
         case "privacy": return privacySlot;
         case "phoneCall": return callSlot;
         case "sports": return sportsSlot;
@@ -225,9 +227,15 @@ Item {
         return 0;
     }
 
+    property real workspaceWidth: 154
+
+    readonly property real baseClockSize: 16
+    readonly property real soloClockSize: Math.round(Math.min(face.restHeight * 0.52, face.baseClockSize * (face.workspaceWidth / 110)))
+    readonly property real clockSize: face.hasSides ? face.baseClockSize : face.soloClockSize
+
     readonly property real targetWidth: face.hasSides
-        ? face.leftEdge + face.leftWidth + clockMetrics.advanceWidth + face.rightWidth + face.rightEdge
-        : Math.max(110, clockMetrics.advanceWidth + 56)
+        ? Math.max(face.workspaceWidth, face.leftEdge + face.leftWidth + clockMetrics.advanceWidth + face.rightWidth + face.rightEdge)
+        : Math.max(face.workspaceWidth, clockMetrics.advanceWidth + 56)
 
     FontLoader {
         id: clockFont
@@ -235,7 +243,6 @@ Item {
     }
     readonly property string clockFamily: clockFont.status === FontLoader.Ready && clockFont.name
         ? clockFont.name : Appearance.font.family.main
-    readonly property real clockSize: 16
 
     TextMetrics {
         id: clockMetrics
@@ -263,6 +270,10 @@ Item {
         font.weight: Font.Bold
         // Figures that do not shift the time as a digit changes.
         font.features: ({ "tnum": 1 })
+
+        Behavior on font.pixelSize {
+            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(clock)
+        }
     }
 
     /**
@@ -662,6 +673,37 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: Battery.percent + "%"
                 color: batteryGlance.tint
+                font.family: face.clockFamily
+                font.pixelSize: face.clockSize
+                font.weight: Font.Bold
+                font.features: ({ "tnum": 1 })
+            }
+        }
+    }
+
+    // Date: a calendar glyph and today's date in the shell's own date format.
+    SideSlot {
+        id: dateSlot
+        sideId: "date"
+        contentWidth: dateGlance.implicitWidth
+
+        Row {
+            id: dateGlance
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+
+            MaterialSymbol {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "calendar_today"
+                fill: 1
+                iconSize: Math.round(face.glanceSize * 0.6)
+                color: Appearance.colors.colPrimary
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: DateTime.longDate
+                color: Appearance.colors.colOnLayer0
                 font.family: face.clockFamily
                 font.pixelSize: face.clockSize
                 font.weight: Font.Bold

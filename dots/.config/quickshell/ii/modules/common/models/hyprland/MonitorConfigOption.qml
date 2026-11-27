@@ -35,6 +35,18 @@ NestableObject {
         root.monitors = m;
     }
 
+    function setPrimaryMonitor(index) {
+        if (!root.monitors || index < 0 || index >= root.monitors.length)
+            return;
+        let m = root.monitors.slice().map((mon, i) => {
+            let copy = Object.assign({}, mon);
+            copy.isPrimary = (i === index);
+            return copy;
+        });
+        root.monitors = m;
+        root.save();
+    }
+
     Timer {
         id: debounceSaveTimer
         interval: 150
@@ -66,9 +78,15 @@ NestableObject {
             return;
         }
 
+        // The phone as a monitor is not hyprmon's: its output lives only while the phone
+        // streams. Changes to it go to PhoneScreenService, which applies them live.
+        const phone = root.monitors.find(m => m && m.name === PhoneScreenService.headlessName);
+        if (phone)
+            PhoneScreenService.adjust(phone);
+
         const jsonStr = buildProfileJson("__quickshell_live__");
 
-        saveProc.command = ["bash", "-c", "mkdir -p ~/.config/hyprmon/profiles && cat << 'EOF' > ~/.config/hyprmon/profiles/__quickshell_live__.json\n" + jsonStr + "\nEOF\nhyprmon -profile __quickshell_live__ && mkdir -p ~/.config/hypr/hyprmon_backups && mv ~/.config/hypr/*.bak.* ~/.config/hypr/hyprmon_backups/ 2>/dev/null || true; ls -t ~/.config/hypr/hyprmon_backups/*.bak.* 2>/dev/null | tail -n +21 | xargs rm -f 2>/dev/null || true"];
+        saveProc.command = ["python3", Quickshell.shellPath("scripts/hyprland/monitor_manager.py"), "--profile-json", jsonStr, "--apply"];
         saveProc.running = true;
     }
 
@@ -93,7 +111,7 @@ NestableObject {
     }
 
     function applyProfile(name) {
-        applyProfileProc.command = ["bash", "-c", "hyprmon -profile \"$1\" && mkdir -p ~/.config/hypr/hyprmon_backups && mv ~/.config/hypr/*.bak.* ~/.config/hypr/hyprmon_backups/ 2>/dev/null || true; ls -t ~/.config/hypr/hyprmon_backups/*.bak.* 2>/dev/null | tail -n +21 | xargs rm -f 2>/dev/null || true", "--", name];
+        applyProfileProc.command = ["python3", Quickshell.shellPath("scripts/hyprland/monitor_manager.py"), "--apply-profile", name];
         applyProfileProc.running = true;
     }
 
@@ -106,17 +124,43 @@ NestableObject {
         if (!name)
             return;
         const jsonStr = buildProfileJson(name);
-        saveProfileProc.command = ["bash", "-c", "mkdir -p ~/.config/hyprmon/profiles && cat << 'EOF' > ~/.config/hyprmon/profiles/\"$1\".json\n$2\nEOF", "--", name, jsonStr];
+        saveProfileProc.command = ["python3", Quickshell.shellPath("scripts/hyprland/monitor_manager.py"), "--profile-json", jsonStr, "--save-profile", name];
         saveProfileProc.running = true;
     }
 
     Process {
         id: fetchProc
-        command: ["hyprctl", "monitors", "all", "-j"]
+        command: ["bash", "-c", "hyprctl monitors all -j && printf '\\n---SPLIT---\\n' && cat ~/.config/hypr/monitors.json 2>/dev/null || true"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    root.monitors = JSON.parse(text).map(m => ({
+                    const parts = text.split("\n---SPLIT---\n");
+                    const monitorsRaw = JSON.parse(parts[0]);
+                    let savedPrimaryName = "";
+                    if (parts.length > 1 && parts[1].trim().length > 0) {
+                        try {
+                            const savedData = JSON.parse(parts[1].trim());
+                            const wsList = savedData.workspaces || [];
+                            if (wsList.length > 0 && wsList[0].monitors) {
+                                for (const [k, v] of Object.entries(wsList[0].monitors)) {
+                                    if (v && v.is_primary) {
+                                        savedPrimaryName = k;
+                                        break;
+                                    }
+                                }
+                            }
+                        } catch (e2) {}
+                    }
+                    const curPrimary = (root.monitors || []).find(m => m && m.isPrimary)?.name;
+                    const primaryName = curPrimary || savedPrimaryName;
+
+                    root.monitors = monitorsRaw.map((m, idx) => {
+                        // A custom mode (a headless output's, like the phone as a monitor)
+                        // is not among the modes the output lists: offer it too.
+                        const current = `${m.width}x${m.height}@${m.refreshRate.toFixed(2)}Hz`;
+                        const modes = m.availableModes ?? [];
+                        const isPrim = primaryName ? (m.name === primaryName || (m.description && primaryName.indexOf(m.description) !== -1)) : (idx === 0);
+                        return {
                                 name: m.name,
                                 description: m.description,
                                 width: m.width,
@@ -127,15 +171,17 @@ NestableObject {
                                 scale: m.scale,
                                 transform: (m.transform !== undefined && m.transform !== null) ? m.transform : 0,
                                 disabled: m.disabled,
-                                availableModes: m.availableModes,
-                                currentMode: `${m.width}x${m.height}@${m.refreshRate.toFixed(2)}Hz`,
+                                isPrimary: isPrim,
+                                availableModes: modes.includes(current) ? modes : [current].concat(modes),
+                                currentMode: current,
                                 mirrorOf: m.mirrorOf || "none",
                                 bitDepth: (m.currentFormat && m.currentFormat.indexOf("2101010") !== -1) ? 10 : 8,
                                 colorManagementPreset: m.colorManagementPreset || "srgb",
                                 sdrBrightness: m.sdrBrightness !== undefined ? m.sdrBrightness : 1.0,
                                 sdrSaturation: m.sdrSaturation !== undefined ? m.sdrSaturation : 1.0,
                                 vrr: m.vrr ? 1 : 0
-                            }));
+                            };
+                    });
                 } catch (e) {
                     console.log("[MonitorConfigOption] Error:", e);
                 }
@@ -159,7 +205,7 @@ NestableObject {
 
     Process {
         id: profilesProc
-        command: ["hyprmon", "-list-profiles"]
+        command: ["python3", Quickshell.shellPath("scripts/hyprland/monitor_manager.py"), "--list-profiles"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -182,7 +228,7 @@ NestableObject {
 
     Timer {
         id: delayFetchTimer
-        interval: 200
+        interval: 500
         repeat: false
         onTriggered: {
             fetchProc.running = true;
@@ -213,7 +259,7 @@ NestableObject {
     function buildProfileJson(name) {
         const profile = {
             name: name,
-            monitors: root.monitors.map(m => {
+            monitors: root.monitors.filter(m => m.name !== PhoneScreenService.headlessName).map(m => {
                 return {
                     name: m.name,
                     make: "",
@@ -225,6 +271,7 @@ NestableObject {
                     X: m.x,
                     Y: m.y,
                     Active: !m.disabled,
+                    IsPrimary: m.isPrimary === true,
                     BitDepth: m.bitDepth || 8,
                     ColorMode: m.colorManagementPreset || "srgb",
                     SDRBrightness: m.sdrBrightness !== undefined ? m.sdrBrightness : 1.0,
@@ -244,6 +291,7 @@ NestableObject {
     function saveToHyprland() {
         if (saveToHyprlandProc.running)
             return;
+        debounceSaveTimer.stop();
         if (root.monitors.length === 0 || root.monitors.some(m => !m.name))
             return;
 
@@ -256,7 +304,7 @@ NestableObject {
         const liveJson = buildProfileJson("__quickshell_live__");
         const defaultJson = buildProfileJson("default");
 
-        saveToHyprlandProc.command = ["bash", "-c", "mkdir -p ~/.config/hyprmon/profiles && cat << 'EOF' > ~/.config/hyprmon/profiles/__quickshell_live__.json\n" + liveJson + "\nEOF\ncat << 'EOF' > ~/.config/hyprmon/profiles/default.json\n" + defaultJson + "\nEOF\nhyprmon -profile default && notify-send 'Monitors' 'Saved permanently to Hyprland via Hyprmon!' -t 3000"];
+        saveToHyprlandProc.command = ["bash", "-c", "python3 " + Quickshell.shellPath("scripts/hyprland/monitor_manager.py") + " --profile-json '" + defaultJson.replace(/'/g, "'\\''") + "' --save-profile default --apply && notify-send 'Monitors' 'Saved permanently to Hyprland!' -t 3000"];
         saveToHyprlandProc.running = true;
     }
 

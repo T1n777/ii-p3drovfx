@@ -34,7 +34,7 @@ PanelWindow {
     }
 
     readonly property bool usingWrappedFrame: Config.options.appearance.fakeScreenRounding === 3 && hasBarOnThisMonitor
-    readonly property real lockTransitionProgress: GlobalStates.lockBarTransitionProgress
+    readonly property real lockTransitionProgress: GlobalStates.lockBarProgressFor(topPanel.screen ? topPanel.screen.name : "")
     readonly property bool lockTransitionActive: lockTransitionProgress > 0.01
     readonly property real lockSlideDistance: topPanel.barVertical ? Appearance.sizes.verticalBarWindowWidth + Appearance.rounding.screenRounding : Appearance.sizes.barHeight + Appearance.rounding.screenRounding
     readonly property real lockSlideOffsetX: topPanel.barVertical ? (topPanel.barOnLeft ? -lockSlideDistance : lockSlideDistance) : 0
@@ -84,6 +84,25 @@ PanelWindow {
         return pos === "inverted" || (pos === "right" && GlobalStates.policiesPanelOpen && !GlobalStates.dashboardPanelOpen);
     }
     readonly property bool policiesActiveOnMonitor: policiesOnLeft ? topPanel.leftSidebarActiveOnMonitor : topPanel.rightSidebarActiveOnMonitor
+    readonly property bool policiesSurfaceHosted: GlobalStates.connectModeActive
+        && !GlobalStates.connectSidebarsSeparate
+        && !GlobalStates.policiesDetached
+        && topPanel.policiesOpenOnMonitor
+
+    function publishPoliciesSurface(): void {
+        const myNs = topPanel.WlrLayershell.namespace;
+        const myScreen = topPanel.screen?.name ?? "";
+        if (topPanel.policiesSurfaceHosted) {
+            GlobalStates.policiesSurfaceNamespace = myNs;
+            GlobalStates.policiesSurfaceScreen = myScreen;
+        } else if (GlobalStates.policiesSurfaceNamespace === myNs && GlobalStates.policiesSurfaceScreen === myScreen) {
+            GlobalStates.policiesSurfaceNamespace = "";
+            GlobalStates.policiesSurfaceScreen = "";
+        }
+    }
+
+    onPoliciesSurfaceHostedChanged: topPanel.publishPoliciesSurface()
+    onScreenChanged: topPanel.publishPoliciesSurface()
 
     function togglePoliciesExtended() {
         GlobalStates.policiesExtended = !GlobalStates.policiesExtended;
@@ -197,6 +216,8 @@ PanelWindow {
     }
 
     Component.onCompleted: {
+        if (PanelSchedule.idle)
+            topPanel.sidebarPreloadAllowed = true;
         if (GlobalStates.leftSidebarTargetWidth > 0 && topPanel.leftSidebarWarmOnMonitor) {
             topPanel.leftSidebarMaskWidth = GlobalStates.leftSidebarTargetWidth;
         }
@@ -204,15 +225,32 @@ PanelWindow {
             topPanel.rightSidebarMaskWidth = GlobalStates.rightSidebarTargetWidth;
         }
         topPanel.updateFocusGrab();
+        topPanel.publishPoliciesSurface();
         GlobalStates.setDockBand(topPanel.screen.name, topPanel.dockOnFrameBand);
     }
 
     readonly property bool leftSidebarOpenOnMonitor: GlobalStates.sidebarLeftOpen && screen.name === GlobalStates.effectiveLeftMonitor
     readonly property bool rightSidebarOpenOnMonitor: GlobalStates.sidebarRightOpen && screen.name === GlobalStates.effectiveRightMonitor
-    readonly property bool keepRightSidebarContentLoaded: Config.ready && Config.options.sidebar.keepRightSidebarLoaded
-    readonly property bool rightSidebarContentWanted: GlobalStates.sidebarRightOpen || topPanel.keepRightSidebarContentLoaded
-    readonly property bool keepLeftSidebarContentLoaded: Config.ready && Config.options.sidebar.keepLeftSidebarLoaded
-    readonly property bool leftSidebarContentWanted: GlobalStates.sidebarLeftOpen || topPanel.keepLeftSidebarContentLoaded
+    /// The "keep loaded" sidebars are built only once the panel queue has drained. In
+    /// connect mode this window also carries the bar, and building both sidebars with it
+    /// delayed the first paint after login. Latched: a later preset hold must not unload them.
+    property bool sidebarPreloadAllowed: false
+    Connections {
+        target: PanelSchedule
+        enabled: !topPanel.sidebarPreloadAllowed
+        function onIdleChanged() {
+            if (PanelSchedule.idle)
+                topPanel.sidebarPreloadAllowed = true;
+        }
+    }
+    readonly property bool keepRightSidebarContentLoaded: topPanel.sidebarPreloadAllowed && Config.ready && Config.options.sidebar.keepRightSidebarLoaded
+    // Every screen has a TopLayerPanel; only the one the sidebar opens on (the
+    // warm monitor, which follows the last open) builds and keeps its content.
+    // Without the monitor test each screen built both sidebars - on two
+    // monitors the kept-loaded dashboard and policies were paid twice.
+    readonly property bool rightSidebarContentWanted: (GlobalStates.sidebarRightOpen || topPanel.keepRightSidebarContentLoaded) && topPanel.rightSidebarWarmOnMonitor
+    readonly property bool keepLeftSidebarContentLoaded: topPanel.sidebarPreloadAllowed && Config.ready && Config.options.sidebar.keepLeftSidebarLoaded
+    readonly property bool leftSidebarContentWanted: (GlobalStates.sidebarLeftOpen || topPanel.keepLeftSidebarContentLoaded) && topPanel.leftSidebarWarmOnMonitor
     readonly property bool leftSidebarActiveOnMonitor: (GlobalStates.animatedLeftSidebarWidth > 0 || GlobalStates.sidebarLeftOpen) && screen.name === GlobalStates.effectiveLeftMonitor && !(GlobalStates.policiesDetached && topPanel.policiesRenderedOnLeft)
     readonly property bool rightSidebarActiveOnMonitor: (GlobalStates.animatedRightSidebarWidth > 0 || GlobalStates.sidebarRightOpen) && screen.name === GlobalStates.effectiveRightMonitor && !(GlobalStates.policiesDetached && topPanel.policiesRenderedOnRight)
 
@@ -254,7 +292,8 @@ PanelWindow {
         if (GlobalStates.effectiveLeftMonitor !== "") {
             return screen.name === GlobalStates.effectiveLeftMonitor;
         }
-        return false;
+        // No monitor known yet (or no Hyprland): the first screen hosts it.
+        return screen.name === (Quickshell.screens[0]?.name ?? "");
     }
     readonly property bool rightSidebarWarmOnMonitor: {
         if (GlobalStates.policiesDetached && topPanel.policiesRenderedOnRight)
@@ -262,7 +301,8 @@ PanelWindow {
         if (GlobalStates.effectiveRightMonitor !== "") {
             return screen.name === GlobalStates.effectiveRightMonitor;
         }
-        return false;
+        // No monitor known yet (or no Hyprland): the first screen hosts it.
+        return screen.name === (Quickshell.screens[0]?.name ?? "");
     }
 
     onLeftSidebarActiveOnMonitorChanged: {
@@ -1627,6 +1667,14 @@ PanelWindow {
             // OSD drop
             item: osdDropMaskItem
         }
+        Region {
+            // Embedded phone mirror cut-out
+            intersection: Intersection.Subtract
+            x: (topPanel.policiesSurfaceHosted && GlobalStates.policiesPointerHoleActive) ? GlobalStates.policiesPointerHole.x : 0
+            y: (topPanel.policiesSurfaceHosted && GlobalStates.policiesPointerHoleActive) ? GlobalStates.policiesPointerHole.y : 0
+            width: (topPanel.policiesSurfaceHosted && GlobalStates.policiesPointerHoleActive) ? GlobalStates.policiesPointerHole.width : 0
+            height: (topPanel.policiesSurfaceHosted && GlobalStates.policiesPointerHoleActive) ? GlobalStates.policiesPointerHole.height : 0
+        }
     }
 
     function updateFocusGrab() {
@@ -1659,7 +1707,7 @@ PanelWindow {
             }
         }
 
-        if (shouldGrab) {
+        if (shouldGrab && !(topPanel.policiesSurfaceHosted && GlobalStates.policiesPointerHoleActive)) {
             GlobalFocusGrab.addDismissable(topPanel);
         } else {
             GlobalFocusGrab.removeDismissable(topPanel);
@@ -1667,6 +1715,11 @@ PanelWindow {
     }
 
     Component.onDestruction: {
+        if (GlobalStates.policiesSurfaceNamespace === topPanel.WlrLayershell.namespace
+            && GlobalStates.policiesSurfaceScreen === (topPanel.screen?.name ?? "")) {
+            GlobalStates.policiesSurfaceNamespace = "";
+            GlobalStates.policiesSurfaceScreen = "";
+        }
         GlobalFocusGrab.removeDismissable(topPanel);
         GlobalStates.setDockBand(topPanel.screen.name, false);
         GlobalStates.setDockBandCover(topPanel.screen.name, null);
@@ -1687,6 +1740,9 @@ PanelWindow {
             topPanel.updateFocusGrab();
         }
         function onConnectSidebarsSeparateChanged() {
+            topPanel.updateFocusGrab();
+        }
+        function onPoliciesPointerHoleActiveChanged() {
             topPanel.updateFocusGrab();
         }
     }
