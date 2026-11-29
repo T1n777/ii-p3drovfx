@@ -22,9 +22,67 @@ Singleton {
     property var tennisFavorites: []
     property var tennisRankings: []
     property var tennisMatches: []
+    property var f1LatestSession: null
     property var f1NextRace: null
     property var f1DriverStandings: []
     property var f1ConstructorStandings: []
+
+    property var selectedCricketMatch: null
+    property var cricketScorecard: null
+    property bool isLoadingScorecard: false
+    property int _scorecardRequestId: 0
+
+    function openCricketScorecard(matchData) {
+        if (!matchData) return;
+        const reqId = ++root._scorecardRequestId;
+        root.selectedCricketMatch = matchData;
+        root.cricketScorecard = null;
+        if (!matchData.league_id || !matchData.id) {
+            root.isLoadingScorecard = false;
+            return;
+        }
+        root.isLoadingScorecard = true;
+        scorecardProcess.activeRequestId = reqId;
+        scorecardProcess.running = false;
+        scorecardProcess.command = ["python3", root.scriptPath, "--scorecard", String(matchData.league_id), String(matchData.id)];
+        scorecardProcess.running = true;
+    }
+
+    function closeCricketScorecard() {
+        root._scorecardRequestId += 1;
+        scorecardProcess.running = false;
+        root.isLoadingScorecard = false;
+        root.selectedCricketMatch = null;
+        root.cricketScorecard = null;
+    }
+
+    Process {
+        id: scorecardProcess
+        property int activeRequestId: 0
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (scorecardProcess.activeRequestId !== root._scorecardRequestId)
+                    return;
+                root.isLoadingScorecard = false;
+                const raw = this.text.trim();
+                if (!raw)
+                    return;
+                try {
+                    root.cricketScorecard = JSON.parse(raw);
+                } catch (e) {
+                    root.cricketScorecard = { innings: [], error: "Failed to parse scorecard" };
+                }
+            }
+        }
+        onExited: {
+            if (scorecardProcess.activeRequestId !== root._scorecardRequestId)
+                return;
+            if (root.isLoadingScorecard && !root.cricketScorecard) {
+                root.isLoadingScorecard = false;
+            }
+        }
+    }
 
     function refresh() {
         if (root.isRefreshing) return;
@@ -65,6 +123,7 @@ Singleton {
                     root.tennisMatches = data.tennis.matches || [];
                 }
                 if (data.f1) {
+                    root.f1LatestSession = data.f1.latest_session || null;
                     root.f1NextRace = data.f1.next_race || null;
                     root.f1DriverStandings = data.f1.driver_standings || [];
                     root.f1ConstructorStandings = data.f1.constructor_standings || [];

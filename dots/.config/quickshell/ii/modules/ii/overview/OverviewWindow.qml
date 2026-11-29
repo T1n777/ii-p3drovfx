@@ -149,7 +149,15 @@ Item { // Window
 
     // We have to disable animations in the first frame or else some strange animations shows up
     property bool initialized: false
-    Component.onCompleted: Qt.callLater(() => root.initialized = true)
+    Component.onCompleted: {
+        Qt.callLater(() => {
+            if (typeof root === "undefined" || !root)
+                return;
+            root.initialized = true;
+            if (root.needsPreviewRetry && root.previewRetryCount < 5)
+                previewRetryTimer.restart();
+        });
+    }
     readonly property bool animate: root.initialized && !root.animationsDisabled
 
     // Re-capture the frozen ScreencopyView whenever HyprlandData refetches
@@ -185,6 +193,42 @@ Item { // Window
         onTriggered: {
             if (root.visible && !windowPreview.live && root.toplevel && windowPreview.captureSource)
                 windowPreview.captureFrame()
+        }
+    }
+
+    property int previewRetryCount: 0
+    property bool previewRetryReset: false
+    readonly property bool needsPreviewRetry: root.visible && GlobalStates.overviewOpen
+        && Config.options.overview.showWindowPreviews && !!root.toplevel && !windowPreview.hasContent
+
+    onNeedsPreviewRetryChanged: {
+        if (!needsPreviewRetry) {
+            previewRetryTimer.stop();
+            if (windowPreview.hasContent || !GlobalStates.overviewOpen)
+                root.previewRetryCount = 0;
+        } else if (root.previewRetryCount < 5) {
+            previewRetryTimer.restart();
+        }
+    }
+
+    Timer {
+        id: previewRetryTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (!root.needsPreviewRetry || root.previewRetryCount >= 5)
+                return;
+            root.previewRetryCount += 1;
+            root.previewRetryReset = true;
+            Qt.callLater(() => {
+                if (typeof root === "undefined" || !root || !windowPreview)
+                    return;
+                root.previewRetryReset = false;
+                if (root.visible && !windowPreview.live && root.toplevel && windowPreview.captureSource)
+                    windowPreview.captureFrame();
+                if (root.needsPreviewRetry && root.previewRetryCount < 5)
+                    previewRetryTimer.restart();
+            });
         }
     }
 
@@ -337,7 +381,7 @@ Item { // Window
         ScreencopyView {
             id: windowPreview
             anchors.fill: parent
-            captureSource: (root.toplevel && Config.options.overview.showWindowPreviews) ? root.toplevel : null
+            captureSource: (!root.previewRetryReset && root.toplevel && Config.options.overview.showWindowPreviews) ? root.toplevel : null
             // Respect the configured capture mode. The transition layer uses the
             // same setting, so a live overview never silently becomes frozen just
             // because the background animation is active.
