@@ -51,7 +51,7 @@ class LazyModuleAndTrayUiContractTests(unittest.TestCase):
         self.assertIn("expressiveCardColor", menu)
         self.assertIn("expressiveRowHighlightColor", menu)
         self.assertIn("expressiveRowPressedColor", menu)
-        self.assertIn("badgeBorderWidth: 1", menu)
+        self.assertIn("border.width: (root.expressive || root.dense) ? 0 : 1", menu)
         self.assertIn("idleColor: root.expressiveRowColor", menu)
 
 

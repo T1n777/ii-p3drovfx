@@ -118,7 +118,7 @@ RippleButton {
                     color: pill.down
                         ? Appearance.colors.colPrimary
                         : (pill.hovered ? Appearance.colors.colPrimaryContainer : ColorUtils.mix(Appearance.colors.colLayer3, Appearance.colors.colOnSurface, 0.88))
-                    border.width: 2
+                    border.width: pill.trayItemCount > 1 ? 2 : 0
                     border.color: pill.badgeCutoutColor
                     antialiasing: true
 
@@ -128,20 +128,7 @@ RippleButton {
                     }
 
                     readonly property string iconSource: iconBadge.modelData?.icon ?? ""
-                    readonly property real innerSize: Math.round((pill.iconBadgeSize - 6) * 0.64)
-
-                    // Inner crisp ring so overlapping circles have defined borders on AMOLED & dark surfaces.
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        radius: width / 2
-                        color: "transparent"
-                        border.width: 1
-                        border.color: pill.down
-                            ? Appearance.colors.colPrimary
-                            : (pill.hovered ? Appearance.colors.colPrimary : ColorUtils.transparentize(Appearance.colors.colOutline, 0.30))
-                        antialiasing: true
-                    }
+                    readonly property real innerSize: Math.round((pill.iconBadgeSize - 4) * 0.64)
 
                     IconImage {
                         anchors.centerIn: parent

@@ -39,7 +39,7 @@ PopupWindow {
         : (Config.options?.bar?.expressiveColors ?? false)
             ? barThemes.getTheme(Config.options.bar.expressiveColorTheme).barBackground
             : Appearance.colors.colLayer0Base
-    // Match Dynamic Island quick-toggle / highlight / click surface roles with defined icon borders.
+    // Match Dynamic Island quick-toggle / highlight / click surface roles.
     readonly property color expressiveRowColor: root.amoledMode
         ? ColorUtils.mix(Appearance.colors.colLayer2, Appearance.m3colors.m3surfaceContainer, 0.65)
         : Appearance.colors.colLayer2
@@ -51,9 +51,6 @@ PopupWindow {
         0.86)
     readonly property color expressiveBadgeHoverColor: Appearance.colors.colPrimaryContainer
     readonly property color expressiveBadgePressedColor: Appearance.colors.colPrimary
-    readonly property color expressiveBadgeBorderColor: ColorUtils.transparentize(Appearance.colors.colOutline, 0.35)
-    readonly property color expressiveBadgeHoverBorderColor: Appearance.colors.colPrimary
-    readonly property color expressiveBadgeIconColor: Appearance.colors.colOnSurface
     readonly property color expressiveBadgeHoverIconColor: Appearance.colors.colOnPrimaryContainer
     readonly property color expressiveBadgePressedIconColor: Appearance.colors.colOnPrimary
 
@@ -233,10 +230,8 @@ PopupWindow {
                 : root.dense ? Appearance.m3colors.m3surfaceContainer
                 : Appearance.colors.colLayer0
             radius: root.cardRadius
-            border.width: root.expressive ? 1 : (root.dense ? 0 : 1)
-            border.color: root.expressive
-                ? ColorUtils.transparentize(ColorUtils.mix(Appearance.colors.colOutline, Appearance.colors.colPrimary, 0.72), root.amoledMode ? 0.28 : 0.45)
-                : Appearance.colors.colLayer0Border
+            border.width: (root.expressive || root.dense) ? 0 : 1
+            border.color: Appearance.colors.colLayer0Border
             clip: true
 
             // Compact and expressive grow out of the anchor corner on the shared menu
@@ -579,10 +574,6 @@ PopupWindow {
                                 badgeColor: root.expressiveBadgeColor
                                 badgeHoverColor: root.expressiveBadgeHoverColor
                                 badgePressedColor: root.expressiveBadgePressedColor
-                                badgeBorderColor: root.expressiveBadgeBorderColor
-                                badgeHoverBorderColor: root.expressiveBadgeHoverBorderColor
-                                badgeBorderWidth: 1
-                                badgeIconColor: root.expressiveBadgeIconColor
                                 badgeHoverIconColor: root.expressiveBadgeHoverIconColor
                                 badgePressedIconColor: root.expressiveBadgePressedIconColor
                                 first: index === 0
