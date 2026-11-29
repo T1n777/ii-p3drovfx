@@ -40,6 +40,7 @@ Scope {
         id: controller
         maxIslands: 1
         expandedId: root.expanded ? root.pagedId : ""
+        monitorName: root.targetScreen?.name ?? ""
     }
 
     /**
@@ -2340,7 +2341,13 @@ Scope {
             || (win.screen && win.screen.name === GlobalStates.activeSearchMonitor)
             || (root.targetScreen && root.targetScreen.name === GlobalStates.activeSearchMonitor)
 
-        readonly property bool grabWanted: (root.searchActive && win.isSearchMonitor) || root.sessionActive || root.wallpaperActive
+        readonly property bool isWallpaperMonitor: GlobalStates.activeWallpaperMonitor === ""
+            || (win.screen && win.screen.name === GlobalStates.activeWallpaperMonitor)
+            || (root.targetScreen && root.targetScreen.name === GlobalStates.activeWallpaperMonitor)
+
+        readonly property bool grabWanted: (root.searchActive && win.isSearchMonitor)
+            || root.sessionActive
+            || (root.wallpaperActive && win.isWallpaperMonitor)
             || (root.dashboardActive && !notchContent.dashboardGridEditing)
             || (root.askpassActive && root.askpassFocused)
 
@@ -2419,8 +2426,13 @@ Scope {
                         GlobalStates.closeOverview();
                     }
                 }
-                if (root.wallpaperActive)
+                if (root.wallpaperActive) {
+                    if (Date.now() - GlobalStates.lastOverviewToggleTime < 250 && (fullWindow.Window.active || root.hovered || hoverIntent.hovered)) {
+                        win.rearmGrab();
+                        return;
+                    }
                     GlobalStates.wallpaperSelectorOpen = false;
+                }
                 if (root.dashboardActive && !notchContent.dashboardGridEditing) {
                     // The page pins the dashboard; drop it first or the dismiss is ignored.
                     notchContent.closeDashboardPage();

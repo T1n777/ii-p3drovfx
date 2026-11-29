@@ -14,6 +14,9 @@ import qs
 ContinuousSource {
     id: source
 
+    property string monitorName: ""
     activityId: "wallpaper"
-    condition: GlobalStates.islandOwnsWallpaper && GlobalStates.wallpaperSelectorOpen
+    condition: GlobalStates.islandOwnsWallpaper
+        && GlobalStates.wallpaperSelectorOpen
+        && (GlobalStates.activeWallpaperMonitor === "" || monitorName === "" || monitorName === GlobalStates.activeWallpaperMonitor)
 }
