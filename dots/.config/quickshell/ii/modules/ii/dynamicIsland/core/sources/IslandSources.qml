@@ -18,6 +18,7 @@ Item {
     id: sources
 
     visible: false
+    property string monitorName: ""
 
     // Helper for optional sources loaded by URL only when enabled in IslandPolicy.
     component OptionalSourceLoader: Loader {
@@ -31,7 +32,9 @@ Item {
     readonly property WindowSwitcherSource windowSwitcher: WindowSwitcherSource {}
     readonly property AskpassSource askpass: AskpassSource {}
     readonly property SearchSource search: SearchSource {}
-    readonly property WallpaperSource wallpaper: WallpaperSource {}
+    readonly property WallpaperSource wallpaper: WallpaperSource {
+        monitorName: sources.monitorName
+    }
     readonly property SessionSource session: SessionSource {}
     readonly property ColorPickerSource colorPicker: ColorPickerSource {}
     readonly property DisplayModesSource displayModes: DisplayModesSource {}

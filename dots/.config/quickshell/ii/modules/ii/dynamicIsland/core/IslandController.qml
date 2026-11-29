@@ -28,10 +28,12 @@ Item {
     /** The activity the pointer has expanded, and the slot it sits in. */
     property string expandedId: ""
     property bool dashboardOpen: false
+    property string monitorName: ""
 
     readonly property alias sources: sourceSet
     IslandSources {
         id: sourceSet
+        monitorName: controller.monitorName
     }
 
     /**

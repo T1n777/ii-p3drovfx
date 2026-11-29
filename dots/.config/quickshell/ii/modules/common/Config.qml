@@ -2049,6 +2049,8 @@ Singleton {
             "policies.player": [0, 1],
             "policies.phone": [0, 1],
             "policies.anki": [0, 1],
+            "policies.todo": [0, 1],
+            "policies.sports": [0, 1],
             "phone.webcam.cameraFacing": ["front", "back"],
             "phone.webcam.resolution": ["640x480", "1280x720", "1920x1080"],
             "phone.webcam.rotateDegrees": [0, 90, 180, 270],
@@ -2795,6 +2797,8 @@ Singleton {
                 property int player: 0 // 0: No | 1: Yes
                 property int phone: 1 // 0: No | 1: Yes — Phone tab (future KDE Connect + scrcpy external)
                 property int anki: 0 // 0: No | 1: Yes — Anki tab (scripts/anki, installs its engine on first use)
+                property int todo: 1 // 0: No | 1: Yes — To Do tab
+                property int sports: 1 // 0: No | 1: Yes — Live sports tab
             }
 
             property JsonObject phone: JsonObject {

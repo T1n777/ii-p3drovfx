@@ -1838,6 +1838,7 @@ Singleton {
         }
     }
     property string activeSearchMonitor: ""
+    property string activeWallpaperMonitor: ""
     // The monitor the overview opened on, held while it is open and through its
     // close. The zoom, the window captures and the Real Gnome picker belong to
     // it, not to whichever monitor the pointer is over: following Hyprland's
@@ -3371,7 +3372,17 @@ Singleton {
 
     // When any primary app window or launcher surface opens, suppress stray Super release triggers
     property double lastOverviewToggleTime: 0
-    onWallpaperSelectorOpenChanged: if (root.wallpaperSelectorOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    onWallpaperSelectorOpenChanged: {
+        if (root.wallpaperSelectorOpen) {
+            root.superReleaseMightTrigger = false;
+            root.lastOverviewToggleTime = Date.now();
+            const targetScreen = root.wallpaperSelectorTarget.startsWith("screen:")
+                ? root.wallpaperSelectorTarget.substring(7) : "";
+            root.activeWallpaperMonitor = targetScreen || Hyprland.focusedMonitor?.name || "";
+        } else {
+            root.activeWallpaperMonitor = "";
+        }
+    }
     onSessionOpenChanged: if (root.sessionOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
     onSettingsOpenChanged: if (root.settingsOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
     onNotesAppOpenChanged: if (root.notesAppOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }

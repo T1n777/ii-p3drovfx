@@ -35,7 +35,10 @@ AbstractBackgroundWidget {
         { "name": "Media", "enabled": Config.options.policies.player !== 0 },
         { "name": "Wallpapers", "enabled": Config.options.policies.wallpapers !== 0 },
         { "name": "Anime", "enabled": Config.options.policies.weeb !== 0 && Config.options.policies.weeb !== 2 },
-        { "name": "Phone", "enabled": Config.options.policies.phone !== 0 }
+        { "name": "Anki", "enabled": Config.options.policies.anki !== 0 },
+        { "name": "Phone", "enabled": Config.options.policies.phone !== 0 },
+        { "name": "To Do", "enabled": Config.options.policies.todo !== 0 },
+        { "name": "Sports", "enabled": Config.options.policies.sports !== 0 }
     ]
     readonly property var activePoliciesTabs: policiesTabs.filter(t => t.enabled)
 

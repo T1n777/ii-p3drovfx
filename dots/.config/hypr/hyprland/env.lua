@@ -32,6 +32,7 @@ prepend_unique("PATH", { home_dir .. "/.local/bin" })
 
 -- Wayland
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
+hl.env("BROWSER", "zen-browser")
 
 -- Applications
 prepend_unique("XDG_DATA_DIRS", {
