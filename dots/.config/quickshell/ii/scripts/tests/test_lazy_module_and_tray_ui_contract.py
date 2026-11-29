@@ -53,6 +53,11 @@ class LazyModuleAndTrayUiContractTests(unittest.TestCase):
         self.assertIn("expressiveRowPressedColor", menu)
         self.assertIn("border.width: (root.expressive || root.dense) ? 0 : 1", menu)
         self.assertIn("idleColor: root.expressiveRowColor", menu)
+        self.assertIn("expressiveIcon: true", menu)
+        self.assertIn("expressiveSymbolFor", menu)
+        row = (MODS / "ii" / "editMode" / "EditPanelRow.qml").read_text(encoding="utf-8")
+        self.assertIn("MaterialShape {", row)
+        self.assertIn("property bool expressiveIcon: false", row)
 
 
 if __name__ == "__main__":

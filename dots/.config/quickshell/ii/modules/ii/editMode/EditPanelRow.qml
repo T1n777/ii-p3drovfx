@@ -125,6 +125,11 @@ EditDragArea {
     property color badgePressedColor: badgeHoverColor
     property color badgeHoverIconColor: Appearance.colors.colOnSurface
     property color badgePressedIconColor: badgeHoverIconColor
+    property bool expressiveIcon: false
+    property var expressiveShapeIdle: MaterialShape.Shape.Circle
+    property var expressiveShapeHover: MaterialShape.Shape.Cookie7Sided
+    property var expressiveShapePressed: MaterialShape.Shape.SoftBurst
+    property var expressiveShapeSelected: MaterialShape.Shape.Clover4Leaf
     readonly property real rEnd: Math.max(Appearance.rounding.verysmall, root.hostRadius - root.hostPadding)
     // The seam between neighbours, as a fraction of the end rather than a
     // token: at a small end radius a fixed `verysmall` seam is nearly the same
@@ -219,15 +224,16 @@ EditDragArea {
         anchors.rightMargin: root.trailingKind === "stepper" ? (root.dense ? 2 : 6) : root.dense ? 8 : root.rowPadding
         spacing: root.dense ? 10 : 12
 
-        // The circle. It is what makes a run of rows read as a list of things
-        // rather than as a stack of labels.
-        Rectangle {
+        // The icon badge: a static circle by default, or a morphing MaterialShape
+        // with filled Material Symbols in expressive mode.
+        Item {
+            id: badgeContainer
             Layout.alignment: Qt.AlignVCenter
             visible: root.symbol !== "" || root.iconSource !== ""
             implicitWidth: root.iconBoxSize
             implicitHeight: root.iconBoxSize
-            radius: root.switchOn ? root.iconBoxActiveRadius : width / 2
-            color: root.dense ? "transparent"
+
+            readonly property color resolvedBadgeColor: root.dense ? "transparent"
                 : root.selected
                 ? Qt.alpha(Appearance.colors.colOnPrimary, 0.22)
                 : root.switchOn
@@ -236,13 +242,48 @@ EditDragArea {
                     : root._lit ? root.badgeHoverColor
                     : root.badgeColor
 
-            Behavior on color {
-                enabled: !Appearance.reducedMotion
-                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+            Rectangle {
+                id: badgeRect
+                anchors.fill: parent
+                visible: !root.expressiveIcon || root.dense
+                radius: root.switchOn ? root.iconBoxActiveRadius : width / 2
+                color: badgeContainer.resolvedBadgeColor
+
+                Behavior on color {
+                    enabled: !Appearance.reducedMotion
+                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(badgeRect)
+                }
+                Behavior on radius {
+                    enabled: !Appearance.reducedMotion
+                    animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(badgeRect)
+                }
             }
-            Behavior on radius {
-                enabled: !Appearance.reducedMotion
-                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+
+            MaterialShape {
+                id: expressiveBadgeShape
+                anchors.fill: parent
+                visible: root.expressiveIcon && !root.dense
+                implicitSize: root.iconBoxSize
+                shape: root.selected || root.switchOn
+                    ? root.expressiveShapeSelected
+                    : root.pressed
+                        ? root.expressiveShapePressed
+                        : root._lit
+                            ? root.expressiveShapeHover
+                            : root.expressiveShapeIdle
+                color: badgeContainer.resolvedBadgeColor
+                rotation: root.pressed ? 24 : (root._lit ? 12 : 0)
+
+                Behavior on color {
+                    enabled: !Appearance.reducedMotion
+                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(expressiveBadgeShape)
+                }
+                Behavior on rotation {
+                    enabled: !Appearance.reducedMotion
+                    SmoothedAnimation {
+                        velocity: 360
+                    }
+                }
             }
 
             MaterialSymbol {
@@ -251,7 +292,9 @@ EditDragArea {
                 visible: root.iconSource === ""
                 text: root.symbol
                 iconSize: root.dense ? 18 : 21
-                fill: (root.trailingKind === "switch" && root.switchChecked) ? 1 : 0
+                fill: root.expressiveIcon
+                    ? ((root.symbol === "check_box_outline_blank" || root.symbol === "radio_button_unchecked") ? 0 : 1)
+                    : ((root.trailingKind === "switch" && root.switchChecked) ? 1 : 0)
                 color: root.switchOn ? (root.dense ? Appearance.colors.colPrimary : Appearance.colors.colOnPrimary)
                     : root.dense && !root.selected && !root.destructive ? Appearance.colors.colOnSurfaceVariant
                     : !root.selected && !root.destructive && root.pressed ? root.badgePressedIconColor

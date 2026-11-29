@@ -51,6 +51,157 @@ PopupWindow {
     readonly property color expressiveBadgeHoverIconColor: Appearance.colors.colOnPrimaryContainer
     readonly property color expressiveBadgePressedIconColor: Appearance.colors.colOnPrimary
 
+    readonly property var expressiveHoverShapes: [
+        MaterialShape.Shape.Cookie7Sided,
+        MaterialShape.Shape.Clover4Leaf,
+        MaterialShape.Shape.Cookie9Sided,
+        MaterialShape.Shape.Sunny,
+        MaterialShape.Shape.Puffy,
+        MaterialShape.Shape.Cookie6Sided
+    ]
+    readonly property var _xdgSymbolMap: ({
+        "application-exit": "logout",
+        "gtk-quit": "logout",
+        "system-log-out": "logout",
+        "window-close": "close",
+        "gtk-close": "close",
+        "help-contents": "menu_book",
+        "help-browser": "menu_book",
+        "gtk-help": "menu_book",
+        "system-help": "menu_book",
+        "help-about": "info",
+        "dialog-information": "info",
+        "gtk-about": "info",
+        "gtk-info": "info",
+        "help-faq": "help",
+        "dialog-question": "help",
+        "preferences-desktop-keyboard-shortcuts": "keyboard",
+        "preferences-desktop-keyboard": "keyboard",
+        "input-keyboard": "keyboard",
+        "preferences-system": "settings",
+        "preferences-other": "settings",
+        "configure": "settings",
+        "gtk-preferences": "settings",
+        "settings-configure": "settings",
+        "emblem-system": "settings",
+        "system-run": "settings",
+        "starred": "star",
+        "emblem-favorite": "star",
+        "bookmark-new": "star",
+        "user-bookmarks": "star",
+        "favorite": "star",
+        "audio-input-microphone": "mic",
+        "microphone": "mic",
+        "audio-input-microphone-muted": "mic_off",
+        "audio-speakers": "volume_up",
+        "audio-card": "volume_up",
+        "multimedia-volume-control": "volume_up",
+        "audio-volume-muted": "volume_off",
+        "audio-headphones": "headphones",
+        "audio-headset": "headphones",
+        "media-playback-start": "play_arrow",
+        "media-playback-pause": "pause",
+        "media-playback-stop": "stop",
+        "media-skip-forward": "skip_next",
+        "media-skip-backward": "skip_previous",
+        "view-refresh": "refresh",
+        "sync-synchronizing": "refresh",
+        "system-reboot": "restart_alt",
+        "system-shutdown": "power_settings_new",
+        "edit-copy": "content_copy",
+        "edit-paste": "content_paste",
+        "edit-cut": "content_cut",
+        "edit-delete": "delete",
+        "user-trash": "delete",
+        "edit-clear": "mop",
+        "edit-clear-all": "mop",
+        "edit-find": "search",
+        "system-search": "search",
+        "list-add": "add",
+        "list-remove": "remove",
+        "folder": "folder_open",
+        "folder-open": "folder_open",
+        "document-open": "folder_open",
+        "document-save": "save",
+        "network-wireless": "wifi",
+        "network-wired": "lan",
+        "bluetooth": "bluetooth",
+        "bluetooth-active": "bluetooth",
+        "dialog-password": "lock",
+        "system-lock-screen": "lock",
+        "changes-prevent": "lock",
+        "view-fullscreen": "open_in_new",
+        "view-restore": "open_in_new",
+        "window-restore": "open_in_new",
+        "notifications": "notifications",
+        "preferences-desktop-notification": "notifications",
+        "notifications-disabled": "notifications_off"
+    })
+    readonly property var _labelSymbolRules: [
+        [/\bunpin\b/, "keep_off"],
+        [/\bpin\b/, "keep"],
+        [/preset|profile|equalizer|effect/, "tune"],
+        [/\b(mic|microphone|input)\b/, "mic"],
+        [/\b(speaker|speakers|output|playback|volume|audio|sound|headphone|headset)\b/, "volume_up"],
+        [/shortcut|keybind|hotkey/, "keyboard"],
+        [/manual|documentation|guide/, "menu_book"],
+        [/\bhelp\b/, "help"],
+        [/\babout\b|\bversion\b/, "info"],
+        [/setting|preference|config|option/, "settings"],
+        [/\b(open|show|window|dashboard)\b/, "open_in_new"],
+        [/\b(hide|minimize)\b/, "visibility_off"],
+        [/\bmute\b/, "volume_off"],
+        [/\bpause\b/, "pause"],
+        [/\b(play|resume|start)\b/, "play_arrow"],
+        [/\bstop\b/, "stop"],
+        [/\b(refresh|reload|sync|update|check for)\b/, "refresh"],
+        [/\bdisconnect\b/, "link_off"],
+        [/\bconnect\b/, "link"],
+        [/\bcopy\b/, "content_copy"],
+        [/\b(clear|delete|remove|trash)\b/, "delete_sweep"],
+        [/\b(quit|exit|close)\b/, "logout"]
+    ]
+
+    function expressiveSymbolFor(entry, title, fallbackSymbol, destructive) {
+        if (!entry)
+            return fallbackSymbol ?? "";
+        if (entry.buttonType === QsMenuButtonType.RadioButton)
+            return entry.checkState === Qt.Checked ? "radio_button_checked" : "radio_button_unchecked";
+        if (entry.buttonType === QsMenuButtonType.CheckBox)
+            return entry.checkState === Qt.Checked ? "check_box" : "check_box_outline_blank";
+        if (destructive)
+            return "logout";
+
+        const rawIcon = entry.icon ?? "";
+        if (rawIcon.startsWith("image://icon/")) {
+            let stem = rawIcon.slice("image://icon/".length);
+            const qIdx = stem.indexOf("?");
+            if (qIdx >= 0)
+                stem = stem.slice(0, qIdx);
+            stem = stem.toLowerCase().replace(/(-symbolic|\.symbolic)$/, "");
+            if (root._xdgSymbolMap[stem])
+                return root._xdgSymbolMap[stem];
+            if (stem.startsWith("audio-volume-"))
+                return "volume_up";
+            if (stem.startsWith("microphone-sensitivity-"))
+                return "mic";
+            if (stem.startsWith("network-wireless-"))
+                return "wifi";
+        }
+
+        // Only infer from text when no custom raw pixel artwork was supplied.
+        if (rawIcon === "" || rawIcon.startsWith("image://icon/")) {
+            const lower = (title ?? "").toLowerCase();
+            for (let i = 0; i < root._labelSymbolRules.length; i++) {
+                if (root._labelSymbolRules[i][0].test(lower))
+                    return root._labelSymbolRules[i][1];
+            }
+            if (entry.hasChildren)
+                return "apps";
+        }
+        return "";
+    }
+
     BarThemes {
         id: barThemes
     }
@@ -538,31 +689,26 @@ PopupWindow {
                                 required property int index
 
                                 readonly property QsMenuEntry liveEntry: modelData.menuEntry ?? null
-                                readonly property bool isRadio: liveEntry && liveEntry.buttonType === QsMenuButtonType.RadioButton
-                                readonly property bool isCheck: liveEntry && liveEntry.buttonType === QsMenuButtonType.CheckBox
                                 readonly property bool isChecked: liveEntry ? (liveEntry.checkState === Qt.Checked) : false
                                 readonly property bool hasSubmenu: liveEntry ? liveEntry.hasChildren : false
-                                readonly property string resolvedIconSource: liveEntry
-                                    ? (liveEntry.icon && liveEntry.icon.length > 0 ? liveEntry.icon : "")
-                                    : (modelData.iconSource ?? "")
-                                readonly property string resolvedSymbol: {
-                                    if (resolvedIconSource !== "")
-                                        return "";
-                                    if (!liveEntry)
-                                        return modelData.symbol ?? "";
-                                    if (isRadio)
-                                        return isChecked ? "radio_button_checked" : "radio_button_unchecked";
-                                    if (isCheck)
-                                        return isChecked ? "check_box" : "check_box_outline_blank";
-                                    if (modelData.destructive)
-                                        return "logout";
-                                    return "";
-                                }
+                                readonly property string resolvedTitle: liveEntry ? (liveEntry.text ?? "") : (modelData.title ?? "")
+                                readonly property string resolvedSymbol: root.expressiveSymbolFor(
+                                    liveEntry,
+                                    resolvedTitle,
+                                    modelData.symbol ?? "",
+                                    modelData.destructive === true)
+                                readonly property string resolvedIconSource: resolvedSymbol !== ""
+                                    ? ""
+                                    : (liveEntry
+                                        ? (liveEntry.icon && liveEntry.icon.length > 0 ? liveEntry.icon : "")
+                                        : (modelData.iconSource ?? ""))
 
                                 width: groupCol.width
                                 height: root.expressiveRowHeight
                                 implicitHeight: root.expressiveRowHeight
                                 dense: false
+                                expressiveIcon: true
+                                expressiveShapeHover: root.expressiveHoverShapes[Math.max(0, modelData.flatIndex ?? index) % root.expressiveHoverShapes.length]
                                 hostRadius: root.cardRadius
                                 hostPadding: root.cardPadding
                                 idleColor: root.expressiveRowColor
@@ -577,7 +723,7 @@ PopupWindow {
                                 last: index === groupCol.modelData.length - 1
                                 symbol: resolvedSymbol
                                 iconSource: resolvedIconSource
-                                title: liveEntry ? (liveEntry.text ?? "") : (modelData.title ?? "")
+                                title: resolvedTitle
                                 selected: isChecked
                                 destructive: modelData.destructive === true
                                 rowEnabled: liveEntry ? liveEntry.enabled : true
