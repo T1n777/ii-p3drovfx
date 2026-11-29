@@ -409,6 +409,12 @@ Item {
             Layout.fillWidth: true
         }
 
+        // ── Login Screen (quickshell-greetd) ────────────────────────────
+        LoginScreenCard {
+            Layout.topMargin: 12
+            Layout.fillWidth: true
+        }
+
         // ── Behavior ────────────────────────────────────────────────────
         // Search clones these controls out of context: nothing here may name a page id.
         ContentSection {

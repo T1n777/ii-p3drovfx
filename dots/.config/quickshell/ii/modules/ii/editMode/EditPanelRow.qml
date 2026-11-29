@@ -289,6 +289,8 @@ EditDragArea {
             MaterialSymbol {
                 id: symbolGlyph
                 anchors.centerIn: parent
+                anchors.horizontalCenterOffset: (root.expressiveIcon && !root.dense) ? (expressiveBadgeShape.pivotX - expressiveBadgeShape.width / 2) : 0
+                anchors.verticalCenterOffset: (root.expressiveIcon && !root.dense) ? (expressiveBadgeShape.pivotY - expressiveBadgeShape.height / 2) : 0
                 visible: root.iconSource === ""
                 text: root.symbol
                 iconSize: root.dense ? 18 : 21
@@ -323,6 +325,8 @@ EditDragArea {
 
             IconImage {
                 anchors.centerIn: parent
+                anchors.horizontalCenterOffset: (root.expressiveIcon && !root.dense) ? (expressiveBadgeShape.pivotX - expressiveBadgeShape.width / 2) : 0
+                anchors.verticalCenterOffset: (root.expressiveIcon && !root.dense) ? (expressiveBadgeShape.pivotY - expressiveBadgeShape.height / 2) : 0
                 visible: root.iconSource !== ""
                 implicitSize: root.dense ? 18 : 24
                 source: root.iconSource

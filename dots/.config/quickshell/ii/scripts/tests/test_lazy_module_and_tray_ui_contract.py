@@ -58,6 +58,26 @@ class LazyModuleAndTrayUiContractTests(unittest.TestCase):
         row = (MODS / "ii" / "editMode" / "EditPanelRow.qml").read_text(encoding="utf-8")
         self.assertIn("MaterialShape {", row)
         self.assertIn("property bool expressiveIcon: false", row)
+        self.assertIn("expressiveBadgeShape.pivotX", row)
+
+        sym = (MODS / "common" / "widgets" / "MaterialSymbol.qml").read_text(encoding="utf-8")
+        self.assertIn("verticalAlignment: Text.AlignVCenter", sym)
+
+    def test_greeter_mirrors_lockscreen_and_integrates_with_settings(self):
+        for rel in ("ii/lock", "common/panels/lock"):
+            qmldir = MODS / rel / "qmldir"
+            self.assertTrue(qmldir.is_file(), f"Missing qmldir in {rel}")
+        greeter = (MODS / "ii" / "lock" / "GreeterSurface.qml").read_text(encoding="utf-8")
+        self.assertIn("LockWidgetLayer {", greeter)
+        self.assertIn("LockSurface {", greeter)
+        self.assertIn("MultiEffect {", greeter)
+        lock_cfg = (MODS / "settings" / "configs" / "LockScreenConfig.qml").read_text(encoding="utf-8")
+        self.assertIn("LoginScreenCard {", lock_cfg)
+        card = (MODS / "settings" / "configs" / "lockscreen" / "LoginScreenCard.qml").read_text(encoding="utf-8")
+        self.assertIn("Config.options.lock.loginScreen.autoSync", card)
+        cfg = (MODS / "common" / "Config.qml").read_text(encoding="utf-8")
+        self.assertIn("property JsonObject loginScreen: JsonObject", cfg)
+        self.assertIn("greeterSyncTimer.restart()", cfg)
 
 
 if __name__ == "__main__":

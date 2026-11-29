@@ -644,6 +644,19 @@ Singleton {
             configFileView.writeAdapter();
             root._adapterMatchesDisk();
             LocalPreferences.syncFromConfig();
+            if (root.options?.lock?.loginScreen?.autoSync && !Quickshell.env("QSGREET_THEME"))
+                greeterSyncTimer.restart();
+        }
+    }
+
+    Timer {
+        id: greeterSyncTimer
+        interval: 700
+        repeat: false
+        onTriggered: {
+            if (!root.ready || !(root.options?.lock?.loginScreen?.autoSync ?? false) || Quickshell.env("QSGREET_THEME"))
+                return;
+            Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/greeter/sync-greeter.sh"), "--quiet"]);
         }
     }
 
@@ -7084,6 +7097,9 @@ Singleton {
                         property bool skipLowUrgency: false
                         property string criticalOverride: "full" // "full" | "none" — critical notifications bypass privacy redaction
                     }
+                }
+                property JsonObject loginScreen: JsonObject {
+                    property bool autoSync: true
                 }
             }
 

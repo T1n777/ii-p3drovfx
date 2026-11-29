@@ -80,7 +80,7 @@ AbstractWidget {
     }
 
     readonly property var centeredWidgetsList: {
-        if (backgroundScope && backgroundScope.widgetSyncVersion !== undefined) {
+        if (typeof backgroundScope !== "undefined" && backgroundScope && backgroundScope.widgetSyncVersion !== undefined) {
             backgroundScope.widgetSyncVersion; // dependency to force re-evaluation
         }
         return getCenteredWidgetsList() ?? [];

@@ -34,6 +34,7 @@ StyledText {
     antialiasing: true
     smooth: true
     horizontalAlignment: Text.AlignHCenter
+    verticalAlignment: Text.AlignVCenter
 
     font {
         hintingPreference: Font.PreferNoHinting
