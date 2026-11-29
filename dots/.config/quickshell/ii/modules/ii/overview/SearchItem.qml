@@ -894,7 +894,7 @@ RippleButton {
                                 color: root.colForeground
                                 horizontalAlignment: Text.AlignLeft
                                 elide: Text.ElideMiddle
-                                text: root.isSelected ? root.itemName : root.displayContent
+                                text: root.isSelected ? StringUtils.escapeHtml(root.itemName) : root.displayContent
                             }
                         }
 

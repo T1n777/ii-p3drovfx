@@ -1173,8 +1173,38 @@ main() {
         exit 0
     fi
 
+    # Resolve matching -dark / -light wallpaper variant when mode is explicitly dark/light
+    local variant_switched=""
+    if [[ ( "$mode_flag" == "dark" || "$mode_flag" == "light" ) \
+          && -n "$imgpath" && -f "$imgpath" \
+          && -z "$colors_only_flag" && -z "$lockscreen_flag" && -z "$lightmode_flag" && -z "$refresh_frame_flag" ]]; then
+        local imgdir imgbase imgname imgext stripped_name new_imgpath new_stripped_imgpath
+        imgdir="$(dirname "$imgpath")"
+        imgbase="$(basename "$imgpath")"
+        if [[ "$imgbase" == *.* ]]; then
+            imgname="${imgbase%.*}"
+            imgext=".${imgbase##*.}"
+        else
+            imgname="$imgbase"
+            imgext=""
+        fi
+        stripped_name="${imgname%-dark}"
+        stripped_name="${stripped_name%-light}"
+        new_imgpath="${imgdir}/${stripped_name}-${mode_flag}${imgext}"
+        new_stripped_imgpath="${imgdir}/${stripped_name}${imgext}"
+
+        if [[ -f "$new_imgpath" && "$new_imgpath" != "$imgpath" ]]; then
+            imgpath="$new_imgpath"
+            variant_switched="1"
+        elif [[ "$imgname" != "$stripped_name" && -f "$new_stripped_imgpath" && "$new_stripped_imgpath" != "$imgpath" ]]; then
+            imgpath="$new_stripped_imgpath"
+            variant_switched="1"
+        fi
+    fi
+
     # Update config wallpaper path unless colors_only_flag or noswitch_flag is set
-    if [[ -z "$colors_only_flag" && -z "$noswitch_flag" ]]; then
+    # (except when a -dark/-light variant pair resolved to a different file).
+    if [[ -z "$colors_only_flag" && ( -z "$noswitch_flag" || -n "$variant_switched" ) ]]; then
         if [[ -n "$lightmode_flag" ]]; then
             set_wallpaper_path "$imgpath" "lightmode"
         elif [[ -n "$lockscreen_flag" ]]; then

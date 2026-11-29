@@ -29,7 +29,7 @@ Singleton {
 
     // Shaders that sample the whole screen instead of just the current pixel need
     // damage tracking relaxed, or only the redrawn region gets the effect.
-    readonly property list<string> fullDamageShaders: ["anti-flashbang"]
+    readonly property list<string> fullDamageShaders: ["anti-flashbang", "anti-flashbang-weak"]
 
     readonly property string builtinShaderDir: FileUtils.trimFileProtocol(Quickshell.shellPath("assets/shaders"))
 
@@ -39,6 +39,12 @@ Singleton {
         {
             name: "anti-flashbang",
             path: FileUtils.trimFileProtocol(Quickshell.shellPath("assets/shaders/anti-flashbang.glsl")),
+            dir: root.builtinShaderDir,
+            source: "local"
+        },
+        {
+            name: "anti-flashbang-weak",
+            path: FileUtils.trimFileProtocol(Quickshell.shellPath("assets/shaders/anti-flashbang-weak.glsl")),
             dir: root.builtinShaderDir,
             source: "local"
         }
@@ -121,6 +127,8 @@ Singleton {
         switch (name) {
         case "anti-flashbang":
             return "flash_off";
+        case "anti-flashbang-weak":
+            return "sunny_snowing";
         case "blue-light-filter":
             return "bedtime";
         case "color-filter":

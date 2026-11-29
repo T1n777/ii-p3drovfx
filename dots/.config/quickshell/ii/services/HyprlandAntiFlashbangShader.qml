@@ -13,10 +13,16 @@ Singleton {
     id: root
 
     readonly property string shaderName: "anti-flashbang"
-    readonly property bool enabled: ScreenShader.activeName === root.shaderName
+    readonly property string weakShaderName: "anti-flashbang-weak"
+    readonly property bool weak: ScreenShader.activeName === root.weakShaderName
+    readonly property bool enabled: root.weak || ScreenShader.activeName === root.shaderName
 
     function enable() {
         ScreenShader.apply(root.shaderName);
+    }
+
+    function enableWeak() {
+        ScreenShader.apply(root.weakShaderName);
     }
 
     function disable() {
@@ -28,5 +34,14 @@ Singleton {
             root.disable();
         else
             root.enable();
+    }
+
+    function cycle() {
+        if (!root.enabled)
+            root.enableWeak();
+        else if (root.weak)
+            root.enable();
+        else
+            root.disable();
     }
 }

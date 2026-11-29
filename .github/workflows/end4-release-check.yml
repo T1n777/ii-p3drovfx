@@ -1,135 +1,303 @@
-name: End-4 Upstream Release Check
+name: End-4 Upstream Sync Check
 
 on:
   schedule:
-    # Run every 6 hours (at 01:00, 07:00, 13:00, 19:00 UTC - staggered from upstream-sync-check)
+    # Run every 6 hours (staggered 1h after upstream-sync-check)
     - cron: '0 1,7,13,19 * * *'
   workflow_dispatch:
     inputs:
       target_repo:
-        description: 'Target repository to check releases for'
+        description: 'Target repository (owner/repo)'
         required: true
         default: 'end-4/dots-hyprland'
+      target_branch:
+        description: 'Upstream branch to track for dots/ commits'
+        required: true
+        default: 'main'
+      local_branch:
+        description: 'Local branch holding .github/end4-sync-baseline'
+        required: true
+        default: 'dev'
 
 permissions:
   contents: read
   issues: write
 
 jobs:
-  check-end4-release:
-    name: Check end-4 Releases
+  check-end4-releases:
+    name: Check end-4 GitHub Releases
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Check latest release from end-4
-        id: check-release
+      - name: Check for new releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_REPO: ${{ github.event.inputs.target_repo || 'end-4/dots-hyprland' }}
-        run: |
-          echo "Checking latest release from ${TARGET_REPO}..."
-
-          # Fetch latest release data via GitHub API
-          RELEASE_JSON=$(gh api "repos/${TARGET_REPO}/releases" --jq '.[0] // empty' 2>/dev/null || echo "")
-
-          if [ -z "${RELEASE_JSON}" ]; then
-            echo "No release found on ${TARGET_REPO}."
-            echo "has_release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          TAG_NAME=$(echo "${RELEASE_JSON}" | jq -r '.tag_name // empty')
-          RELEASE_TITLE=$(echo "${RELEASE_JSON}" | jq -r '.name // empty')
-          RELEASE_URL=$(echo "${RELEASE_JSON}" | jq -r '.html_url // empty')
-          PUBLISHED_AT=$(echo "${RELEASE_JSON}" | jq -r '.published_at // empty')
-          BODY=$(echo "${RELEASE_JSON}" | jq -r '.body // empty')
-
-          if [ -z "${TAG_NAME}" ]; then
-            echo "Release tag is empty."
-            echo "has_release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "Found latest release: ${RELEASE_TITLE} (${TAG_NAME})"
-          echo "has_release=true" >> "$GITHUB_OUTPUT"
-          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
-          echo "release_url=${RELEASE_URL}" >> "$GITHUB_OUTPUT"
-          echo "published_at=${PUBLISHED_AT}" >> "$GITHUB_OUTPUT"
-
-          # Write body safely to temporary file
-          echo "${BODY}" > /tmp/release_body.txt
-
-      - name: Manage Release Issue
-        if: steps.check-release.outputs.has_release == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ steps.check-release.outputs.tag_name }}
-          RELEASE_TITLE: ${{ steps.check-release.outputs.release_title }}
-          RELEASE_URL: ${{ steps.check-release.outputs.release_url }}
-          PUBLISHED_AT: ${{ steps.check-release.outputs.published_at }}
-          TARGET_REPO: ${{ github.event.inputs.target_repo || 'end-4/dots-hyprland' }}
+          REPO: ${{ github.repository }}
         run: |
           LABEL="upstream-end4-release"
+          gh label create "${LABEL}" \
+            --repo "${REPO}" \
+            --color "7057ff" \
+            --description "Notifies when end-4 repository publishes a new release" \
+            2>/dev/null || true
 
-          # Ensure label exists
-          gh label create "${LABEL}" --description "Notifies when end-4 repository publishes a new release" --color "7057ff" --force 2>/dev/null || true
-
-          # Search if an issue already exists for this tag (open or closed)
-          EXISTING_ISSUE_NUM=$(gh issue list \
-            --repo "${{ github.repository }}" \
+          RELEASES_JSON=$(gh api "repos/${TARGET_REPO}/releases?per_page=10")
+          EXISTING_TITLES_JSON=$(gh issue list \
+            --repo "${REPO}" \
             --label "${LABEL}" \
             --state all \
-            --json number,title \
-            --jq ".[] | select(.title | contains(\"${TAG_NAME}\")) | .number" | head -n 1)
+            --limit 100 \
+            --json title)
 
-          if [ -n "${EXISTING_ISSUE_NUM}" ]; then
-            echo "Issue #${EXISTING_ISSUE_NUM} already exists for release tag ${TAG_NAME}. Skipping issue creation."
-            exit 0
+          export RELEASES_JSON EXISTING_TITLES_JSON TARGET_REPO REPO LABEL
+          python3 - << 'PYEOF'
+          import json
+          import os
+          import subprocess
+          import tempfile
+
+          releases = json.loads(os.environ["RELEASES_JSON"])
+          existing_titles = {
+              item.get("title", "") for item in json.loads(os.environ["EXISTING_TITLES_JSON"])
+          }
+          target_repo = os.environ["TARGET_REPO"]
+          repo = os.environ["REPO"]
+          label = os.environ["LABEL"]
+
+          latest = None
+          for rel in releases:
+              if rel.get("draft") or rel.get("prerelease"):
+                  continue
+              latest = rel
+              break
+
+          if not latest:
+              print("No stable release found.")
+              raise SystemExit(0)
+
+          tag = latest.get("tag_name") or ""
+          name = latest.get("name") or tag
+          published_at = latest.get("published_at") or "unknown"
+          html_url = latest.get("html_url") or f"https://github.com/{target_repo}/releases"
+          notes = (latest.get("body") or "_No release notes provided._").strip()
+          title = f"[end-4 Release] {name} ({tag})" if name != tag else f"[end-4 Release] {tag}"
+
+          if any(t == title or f"({tag})" in t or tag in t for t in existing_titles):
+              print(f"Release {tag} already tracked; skipping.")
+              raise SystemExit(0)
+
+          body = f"""## New Release from {target_repo}
+
+          A new release has been published upstream on [{target_repo}](https://github.com/{target_repo}):
+
+          - **Release Tag**: [{tag}]({html_url})
+          - **Release Title**: {name}
+          - **Published At**: {published_at}
+          - **Release Link**: [View Release on GitHub]({html_url})
+
+          ---
+
+          ### Release Notes
+
+          {notes}
+
+          ---
+
+          ### Integration Policy (Upstream Preferences)
+
+          1. **Prefer `P3DROVFX/ii-p3drovfx` / `ii-DYNAMiC` implementations** wherever both codebases already solve a problem or touch `.protected` Island/Bar/Wallpaper/Overview architecture.
+          2. **Cherry-pick only distinct new features or bug fixes** from `end-4` that are missing here.
+          3. **Check `check-end4-commits`** for individual `dots/` commits on `{target_repo}:main` since `.github/end4-sync-baseline`, and bump `.github/end4-sync-baseline` once reviewed/integrated.
+
+          > _Automatically generated by `end4-release-check.yml`._
+          """
+          body = "\n".join(line[10:] if line.startswith("          ") else line for line in body.splitlines()) + "\n"
+
+          with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as tf:
+              tf.write(body)
+              body_path = tf.name
+
+          cmd = [
+              "gh", "issue", "create",
+              "--repo", repo,
+              "--title", title,
+              "--body-file", body_path,
+              "--label", label,
+          ]
+          subprocess.run(cmd, check=True)
+          PYEOF
+
+  check-end4-commits:
+    name: Check end-4 main dots/ commits
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout baseline file on local branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.local_branch || 'dev' }}
+          fetch-depth: 1
+
+      - name: Fetch end-4 target branch and compare against baseline
+        id: compare-end4
+        env:
+          TARGET_REPO: ${{ github.event.inputs.target_repo || 'end-4/dots-hyprland' }}
+          TARGET_BRANCH: ${{ github.event.inputs.target_branch || 'main' }}
+          LOCAL_BRANCH: ${{ github.event.inputs.local_branch || 'dev' }}
+        run: |
+          if [ ! -s .github/end4-sync-baseline ]; then
+            echo "::error::Missing .github/end4-sync-baseline"
+            exit 1
           fi
 
-          echo "No existing issue found for ${TAG_NAME}. Creating new issue..."
+          BASELINE=$(tr -d '[:space:]' < .github/end4-sync-baseline)
+          git remote add end4 "https://github.com/${TARGET_REPO}.git"
+          git fetch --filter=blob:none end4 "${TARGET_BRANCH}"
 
-          TITLE="[end-4 Release] ${RELEASE_TITLE:-$TAG_NAME} (${TAG_NAME})"
+          END4_FULL=$(git rev-parse "end4/${TARGET_BRANCH}")
+          END4_SHORT=$(git rev-parse --short "end4/${TARGET_BRANCH}")
+          BASELINE_SHORT=$(echo "${BASELINE}" | cut -c1-9)
 
-          cat <<EOF > /tmp/issue_template.md
-          ## 🚀 New Release from ${TARGET_REPO}
+          if ! git cat-file -e "${BASELINE}^{commit}" 2>/dev/null; then
+            echo "::warning::Recorded baseline ${BASELINE} not found in ${TARGET_REPO}:${TARGET_BRANCH} history."
+            TOTAL_COUNT=0
+            DOTS_COUNT=1
+            COMMITS_LOG="* Baseline \`${BASELINE_SHORT}\` was not reachable in \`end4/${TARGET_BRANCH}\` (force-push or rebased history?)"
+            DIFF_STAT="History diverged from ${BASELINE_SHORT}"
+          else
+            TOTAL_COUNT=$(git rev-list --count "${BASELINE}..end4/${TARGET_BRANCH}")
+            DOTS_COUNT=$(git rev-list --count "${BASELINE}..end4/${TARGET_BRANCH}" -- dots/)
+            COMMITS_LOG=$(git log --max-count=50 --pretty=format:'* `%h` - %s (%an, %ar)' "${BASELINE}..end4/${TARGET_BRANCH}" -- dots/)
+            DIFF_STAT=$(git diff --stat "${BASELINE}..end4/${TARGET_BRANCH}" -- dots/ | tail -n 1 || true)
+          fi
 
-          A new release has been published upstream on [${TARGET_REPO}](https://github.com/${TARGET_REPO}):
+          {
+            echo "baseline=${BASELINE}"
+            echo "baseline_short=${BASELINE_SHORT}"
+            echo "end4_full=${END4_FULL}"
+            echo "end4_short=${END4_SHORT}"
+            echo "total_count=${TOTAL_COUNT}"
+            echo "dots_count=${DOTS_COUNT}"
+            echo "target_repo=${TARGET_REPO}"
+            echo "target_branch=${TARGET_BRANCH}"
+            echo "local_branch=${LOCAL_BRANCH}"
+          } >> "$GITHUB_OUTPUT"
 
-          - **Release Tag**: [${TAG_NAME}](${RELEASE_URL})
-          - **Release Title**: ${RELEASE_TITLE}
-          - **Published At**: ${PUBLISHED_AT}
-          - **Release Link**: [View Release on GitHub](${RELEASE_URL})
+          {
+            echo "commits_log<<__END4_LOG_EOF__"
+            printf '%s\n' "${COMMITS_LOG}"
+            echo "__END4_LOG_EOF__"
+            echo "diff_stat<<__END4_STAT_EOF__"
+            printf '%s\n' "${DIFF_STAT}"
+            echo "__END4_STAT_EOF__"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open, update, or close end-4 sync tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASELINE: ${{ steps.compare-end4.outputs.baseline }}
+          BASELINE_SHORT: ${{ steps.compare-end4.outputs.baseline_short }}
+          END4_FULL: ${{ steps.compare-end4.outputs.end4_full }}
+          END4_SHORT: ${{ steps.compare-end4.outputs.end4_short }}
+          TOTAL_COUNT: ${{ steps.compare-end4.outputs.total_count }}
+          DOTS_COUNT: ${{ steps.compare-end4.outputs.dots_count }}
+          TARGET_REPO: ${{ steps.compare-end4.outputs.target_repo }}
+          TARGET_BRANCH: ${{ steps.compare-end4.outputs.target_branch }}
+          LOCAL_BRANCH: ${{ steps.compare-end4.outputs.local_branch }}
+          COMMITS_LOG: ${{ steps.compare-end4.outputs.commits_log }}
+          DIFF_STAT: ${{ steps.compare-end4.outputs.diff_stat }}
+        run: |
+          LABEL="upstream-end4-sync"
+          gh label create "${LABEL}" \
+            --repo "${REPO}" \
+            --color "1d76db" \
+            --description "Notifies when end-4/dots-hyprland main has new dots/ commits" \
+            2>/dev/null || true
+
+          EXISTING_ISSUE_NUM=$(gh issue list \
+            --repo "${REPO}" \
+            --label "${LABEL}" \
+            --state open \
+            --limit 1 \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ "${DOTS_COUNT}" -gt 0 ]; then
+            export ISSUE_BODY_PATH="/tmp/end4_sync_issue_body.md"
+            python3 - << 'PYEOF'
+          import os
+
+          repo = os.environ["REPO"]
+          target_repo = os.environ["TARGET_REPO"]
+          target_branch = os.environ["TARGET_BRANCH"]
+          local_branch = os.environ["LOCAL_BRANCH"]
+          baseline = os.environ["BASELINE"]
+          baseline_short = os.environ["BASELINE_SHORT"]
+          end4_full = os.environ["END4_FULL"]
+          end4_short = os.environ["END4_SHORT"]
+          total_count = os.environ["TOTAL_COUNT"]
+          dots_count = os.environ["DOTS_COUNT"]
+          commits_log = os.environ.get("COMMITS_LOG", "").strip() or "_(no commits listed)_"
+          diff_stat = os.environ.get("DIFF_STAT", "").strip() or "n/a"
+
+          compare_url = f"https://github.com/{target_repo}/compare/{baseline}...{end4_full}"
+          body = f"""## New `dots/` Updates on `{target_repo}:{target_branch}`
+
+          [{target_repo}](https://github.com/{target_repo}) has **{dots_count}** new commit(s) touching `dots/` ({total_count} total commits) since recorded baseline `{baseline_short}` on `{local_branch}`.
+
+          - **Recorded baseline**: `{baseline}`
+          - **Current `{target_repo}:{target_branch}`**: `{end4_full}` (`{end4_short}`)
+          - **Diff summary (`dots/`)**: `{diff_stat}`
+          - **Upstream compare**: [View `{baseline_short}...{end4_short}` on GitHub]({compare_url})
 
           ---
 
-          ### 📝 Release Notes
+          ### Commits Touching `dots/` (up to 50 latest)
 
-          $(cat /tmp/release_body.txt)
+          {commits_log}
 
           ---
 
-          ### 📋 Mandatory Review & Integration Protocol
+          ### Integration Rule (Prefer P3DRO + Distinct Features Only)
 
-          Per the project rules in \`GEMINI.md\`:
-          1. **Generate Change Summary**: Summarize all modifications, features, and fixes from the release.
-          2. **User Alignment Discussion**: Present and discuss the summary with the user first.
-          3. **Plan Integration**: Formulate an integration plan together with the user.
-          4. **Execute**: Proceed with integration only after agreeing on the plan.
+          1. **Prefer `P3DROVFX/ii-p3drovfx` / `ii-DYNAMiC` implementations** wherever both repos already implement the feature or touch `.protected` Island/Bar/Wallpaper/Overview architecture.
+          2. **Cherry-pick / adapt only distinct new features or bug fixes** from `{target_repo}` that do not exist in `{local_branch}`.
+          3. **Record the new synced commit**: update `.github/end4-sync-baseline` to `{end4_full}` once reviewed/integrated, run verification tests, commit, and sync live dotfiles.
 
-          > _This issue was automatically generated by the [End-4 Upstream Release Check](https://github.com/${{ github.repository }}/actions/workflows/end4-release-check.yml) workflow._
-          EOF
+          > _Automatically generated by [`end4-release-check.yml`](https://github.com/{repo}/actions/workflows/end4-release-check.yml)._
+          """
+          body = "\n".join(line[10:] if line.startswith("          ") else line for line in body.splitlines()) + "\n"
+          with open(os.environ["ISSUE_BODY_PATH"], "w", encoding="utf-8") as f:
+              f.write(body)
+          PYEOF
 
-          sed -i 's/^          //' /tmp/issue_template.md
+            TITLE="[end-4 Sync] ${DOTS_COUNT} new dots/ commit(s) on ${TARGET_REPO}:${TARGET_BRANCH}"
 
-          gh issue create \
-            --repo "${{ github.repository }}" \
-            --title "${TITLE}" \
-            --body-file /tmp/issue_template.md \
-            --label "${LABEL}"
-
-          echo "Successfully raised issue for release ${TAG_NAME}."
+            if [ -n "${EXISTING_ISSUE_NUM}" ]; then
+              echo "Updating existing issue #${EXISTING_ISSUE_NUM}..."
+              gh issue edit "${EXISTING_ISSUE_NUM}" \
+                --repo "${REPO}" \
+                --title "${TITLE}" \
+                --body-file /tmp/end4_sync_issue_body.md
+              gh issue comment "${EXISTING_ISSUE_NUM}" \
+                --repo "${REPO}" \
+                --body "Updated: \`${TARGET_REPO}:${TARGET_BRANCH}\` now has ${DOTS_COUNT} \`dots/\` commit(s) ahead of \`${BASELINE_SHORT}\` (latest: \`${END4_SHORT}\`)."
+            else
+              echo "Creating new tracking issue..."
+              gh issue create \
+                --repo "${REPO}" \
+                --title "${TITLE}" \
+                --body-file /tmp/end4_sync_issue_body.md \
+                --label "${LABEL}"
+            fi
+          else
+            echo "Up to date with ${TARGET_REPO}:${TARGET_BRANCH} (dots/ commits since ${BASELINE_SHORT}: 0, total: ${TOTAL_COUNT})."
+            if [ -n "${EXISTING_ISSUE_NUM}" ]; then
+              echo "Closing existing issue #${EXISTING_ISSUE_NUM}..."
+              gh issue close "${EXISTING_ISSUE_NUM}" \
+                --repo "${REPO}" \
+                --comment "Baseline on \`${LOCAL_BRANCH}\` matches or supersedes all \`dots/\` updates on \`${TARGET_REPO}:${TARGET_BRANCH}\` through \`${END4_SHORT}\`. Automatically closing."
+            fi
+          fi
