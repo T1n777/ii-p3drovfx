@@ -117,6 +117,8 @@ EditDragArea {
     // it need say nothing; the menus hand in theirs.
     property real hostRadius: Appearance.rounding.verylarge
     property real hostPadding: 14
+    property color idleColor: Appearance.colors.colSurfaceContainerHigh
+    property color badgeColor: Appearance.colors.colSurfaceContainerHighest
     readonly property real rEnd: Math.max(Appearance.rounding.verysmall, root.hostRadius - root.hostPadding)
     // The seam between neighbours, as a fraction of the end rather than a
     // token: at a small end radius a fixed `verysmall` seam is nearly the same
@@ -154,7 +156,7 @@ EditDragArea {
                 : root._lit ? Appearance.colors.colPrimaryContainerHover
                 : Appearance.colors.colPrimaryContainer)
             : (root.pressed ? Appearance.colors.colSurfaceContainerHighestActive
-                : Appearance.colors.colSurfaceContainerHigh)
+                : root.idleColor)
 
         Behavior on color {
             enabled: !Appearance.reducedMotion
@@ -223,7 +225,7 @@ EditDragArea {
                 ? Qt.alpha(Appearance.colors.colOnPrimary, 0.2)
                 : root.switchOn
                     ? Appearance.colors.colPrimary
-                    : Appearance.colors.colSurfaceContainerHighest
+                    : root.badgeColor
 
             Behavior on color {
                 enabled: !Appearance.reducedMotion

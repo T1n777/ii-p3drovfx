@@ -2,6 +2,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
+import qs.modules.ii.bar.shared
 import qs.modules.ii.contextMenu
 import qs.modules.ii.editMode
 import QtQuick
@@ -31,7 +32,23 @@ PopupWindow {
     readonly property real expressiveRowHeight: 48
     readonly property real expressiveGroupGap: 8
     readonly property real expressiveRowGap: 3
-    readonly property real expressiveMaxHeight: 440
+    readonly property real expressiveMaxHeight: 560
+    readonly property bool amoledMode: Config.options?.bar?.amoledBackground ?? false
+    readonly property color expressiveCardColor: root.amoledMode
+        ? "#000000"
+        : (Config.options?.bar?.expressiveColors ?? false)
+            ? barThemes.getTheme(Config.options.bar.expressiveColorTheme).barBackground
+            : Appearance.colors.colLayer0Base
+    readonly property color expressiveRowColor: root.amoledMode
+        ? Appearance.colors.colLayer1
+        : Appearance.colors.colLayer2
+    readonly property color expressiveBadgeColor: root.amoledMode
+        ? Appearance.colors.colLayer2
+        : Appearance.colors.colSurfaceContainerHighest
+
+    BarThemes {
+        id: barThemes
+    }
 
     // The ii context menu style (ContextMenus): compact is the card every
     // other menu draws, with 32 px rows; comfortable is this menu as it was.
@@ -201,11 +218,13 @@ PopupWindow {
             readonly property real padding: root.cardPadding
             anchors.fill: parent
 
-            color: (root.expressive || root.dense) ? Appearance.m3colors.m3surfaceContainer : Appearance.colors.colLayer0
+            color: root.expressive ? root.expressiveCardColor
+                : root.dense ? Appearance.m3colors.m3surfaceContainer
+                : Appearance.colors.colLayer0
             radius: root.cardRadius
             border.width: root.expressive ? 1 : (root.dense ? 0 : 1)
             border.color: root.expressive
-                ? ColorUtils.transparentize(Appearance.colors.colOutlineVariant, 0.55)
+                ? ColorUtils.transparentize(Appearance.colors.colOutlineVariant, root.amoledMode ? 0.35 : 0.55)
                 : Appearance.colors.colLayer0Border
             clip: true
 
@@ -543,6 +562,8 @@ PopupWindow {
                                 dense: false
                                 hostRadius: root.cardRadius
                                 hostPadding: root.cardPadding
+                                idleColor: root.expressiveRowColor
+                                badgeColor: root.expressiveBadgeColor
                                 first: index === 0
                                 last: index === groupCol.modelData.length - 1
                                 symbol: resolvedSymbol

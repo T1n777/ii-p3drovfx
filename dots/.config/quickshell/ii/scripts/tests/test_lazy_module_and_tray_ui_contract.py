@@ -47,6 +47,9 @@ class LazyModuleAndTrayUiContractTests(unittest.TestCase):
         self.assertIn("property bool expressive: false", menu)
         self.assertIn("EditPanelRow", menu)
         self.assertIn("expressiveGroups", menu)
+        self.assertIn("amoledBackground", menu)
+        self.assertIn("expressiveCardColor", menu)
+        self.assertIn("idleColor: root.expressiveRowColor", menu)
 
 
 if __name__ == "__main__":
