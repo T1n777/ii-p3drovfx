@@ -134,25 +134,63 @@ Item {
     property bool animeEnabled: Config.options.policies.weeb !== 0
     property bool animeCloset: Config.options.policies.weeb === 2
     property bool ankiEnabled: Config.options.policies.anki !== 0
+    property bool todoEnabled: Config.options.policies.todo !== 0
+    property bool sportsEnabled: Config.options.policies.sports !== 0
 
-    // Tab and Page mapping - To Do, Media, and Sports
+    // Tab and Page mapping — every tab is driven by Config.options.policies
     property var tabs: [
         {
-            icon: "checklist",
-            name: Translation.tr("To Do"),
-            enabled: true,
-            component: todoList
+            icon: "neurology",
+            name: Translation.tr("Intelligence"),
+            enabled: root.aiChatEnabled,
+            component: aiChat
+        },
+        {
+            icon: "translate",
+            name: Translation.tr("Translator"),
+            enabled: root.translatorEnabled,
+            component: translator
         },
         {
             icon: "music_note",
             name: Translation.tr("Media"),
-            enabled: true,
+            enabled: root.mediaEnabled,
             component: media
+        },
+        {
+            icon: "wallpaper",
+            name: Translation.tr("Wallpapers"),
+            enabled: root.wallpapersEnabled,
+            component: wallpaperBrowser
+        },
+        {
+            icon: "bookmark_heart",
+            name: Translation.tr("Anime"),
+            enabled: root.animeEnabled && !root.animeCloset,
+            component: anime
+        },
+        {
+            icon: "school",
+            name: Translation.tr("Anki"),
+            enabled: root.ankiEnabled,
+            component: ankiStudy
+        },
+        {
+            icon: "smartphone",
+            name: Translation.tr("Phone"),
+            enabled: Config.options.policies.phone !== 0,
+            component: phonePlaceholder
+        },
+        {
+            icon: "checklist",
+            name: Translation.tr("To Do"),
+            enabled: root.todoEnabled,
+            component: todoList
         },
         {
             icon: "sports_and_outdoors",
             name: Translation.tr("Sports"),
-            enabled: true,
+            enabled: root.sportsEnabled,
             component: sportsTab
         }
     ]
@@ -606,7 +644,7 @@ Item {
             Item {
                 TodoWidget {
                     anchors.fill: parent
-                    keyboardEnabled: root.visible && swipeView.currentIndex === 0
+                    keyboardEnabled: root.visible && (root.activeTabs[swipeView.currentIndex]?.icon === "checklist")
                 }
             }
         }

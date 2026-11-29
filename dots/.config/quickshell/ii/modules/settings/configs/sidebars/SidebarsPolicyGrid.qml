@@ -72,6 +72,20 @@ Item {
             shape: MaterialShape.Shape.Sunny,
             title: Translation.tr("Anki"),
             summaries: [root.hidden, Translation.tr("Review your Anki cards, synced with AnkiWeb")]
+        },
+        {
+            key: "todo",
+            symbol: "checklist",
+            shape: MaterialShape.Shape.Cookie9Sided,
+            title: Translation.tr("To Do"),
+            summaries: [root.hidden, Translation.tr("Tasks and checklists in the sidebar")]
+        },
+        {
+            key: "sports",
+            symbol: "sports_and_outdoors",
+            shape: MaterialShape.Shape.Puffy,
+            title: Translation.tr("Sports"),
+            summaries: [root.hidden, Translation.tr("Live cricket, tennis and F1 scores")]
         }
     ]
 
@@ -82,7 +96,9 @@ Item {
         "translator": Config.options.policies.translator,
         "player": Config.options.policies.player,
         "phone": Config.options.policies.phone,
-        "anki": Config.options.policies.anki
+        "anki": Config.options.policies.anki,
+        "todo": Config.options.policies.todo,
+        "sports": Config.options.policies.sports
     })
     readonly property int total: root.policies.length
     readonly property int shown: root.policies.filter(policy => root.levels[policy.key] !== 0).length

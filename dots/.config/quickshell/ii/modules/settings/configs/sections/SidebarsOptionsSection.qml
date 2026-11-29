@@ -30,7 +30,9 @@ ColumnLayout {
                     "translator": Config.options.policies.translator,
                     "player": Config.options.policies.player,
                     "phone": Config.options.policies.phone,
-                    "anki": Config.options.policies.anki
+                    "anki": Config.options.policies.anki,
+                    "todo": Config.options.policies.todo,
+                    "sports": Config.options.policies.sports
                 };
             }
             model: [{
@@ -123,6 +125,32 @@ ColumnLayout {
                 "key": "anki",
                 "name": Translation.tr("Anki"),
                 "icon": "school",
+                "options": [{
+                    "displayName": Translation.tr("No"),
+                    "icon": "close",
+                    "value": 0
+                }, {
+                    "displayName": Translation.tr("Yes"),
+                    "icon": "check",
+                    "value": 1
+                }]
+            }, {
+                "key": "todo",
+                "name": Translation.tr("To Do"),
+                "icon": "checklist",
+                "options": [{
+                    "displayName": Translation.tr("No"),
+                    "icon": "close",
+                    "value": 0
+                }, {
+                    "displayName": Translation.tr("Yes"),
+                    "icon": "check",
+                    "value": 1
+                }]
+            }, {
+                "key": "sports",
+                "name": Translation.tr("Sports"),
+                "icon": "sports_and_outdoors",
                 "options": [{
                     "displayName": Translation.tr("No"),
                     "icon": "close",
