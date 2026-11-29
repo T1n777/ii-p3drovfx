@@ -208,6 +208,212 @@ ContentPage {
     }
 
     ContentSection {
+        title: Translation.tr("Shell apps")
+        icon: "apps"
+
+        HyprToggle {
+            readonly property string clockBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "T")
+            readonly property var clockBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
+                && (String(row.action ?? "").includes("quickshell:clockOpen")
+                    || String(row.action ?? "").includes("quickshell:clockToggle"))) ?? null
+            readonly property string activeKeyLabel: {
+                if (!clockBindRow)
+                    return "Super + Alt + T";
+                const mods = Array.from(clockBindRow.mods ?? []).map(m => m.charAt(0) + m.slice(1).toLowerCase());
+                return mods.concat([String(clockBindRow.key ?? "").toUpperCase()]).filter(Boolean).join(" + ");
+            }
+
+            buttonIcon: "alarm"
+            text: Translation.tr("Open Clock shortcut")
+            alwaysExplain: true
+            badgeText: clockBindRow ? activeKeyLabel : ""
+            textOn: Translation.tr("Bound to %1 in custom/keybinds.lua. Click Apply in the corner to save.").arg(activeKeyLabel)
+            textOff: Translation.tr("One-click bind for Super + Alt + T to open the standalone Clock app.")
+            switchOn: clockBindRow !== null
+            onRequested: wanted => {
+                if (wanted) {
+                    HyprlandBinds.saveBind(
+                        clockBindId,
+                        "SUPER + ALT + T",
+                        HyprlandBinds.buildAction("global", "quickshell:clockOpen"),
+                        { description: "Shell: Open Clock" }
+                    );
+                } else {
+                    const existing = clockBindRow;
+                    if (!existing)
+                        return;
+                    const id = existing.id || HyprlandBinds.bindId(existing.mods ?? [], existing.key ?? "");
+                    if (HyprlandBinds.managedBind(id)) {
+                        HyprlandBinds.removeBind(id);
+                    } else {
+                        HyprlandBinds.releaseOnly(id, HyprlandBinds.comboSource(existing.mods ?? [], existing.key ?? ""));
+                    }
+                }
+            }
+        }
+
+        HyprToggle {
+            readonly property string emailBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "M")
+            readonly property var emailBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
+                && String(row.action ?? "").includes("quickshell:emailOpen")) ?? null
+            readonly property string activeKeyLabel: {
+                if (!emailBindRow)
+                    return "Super + Alt + M";
+                const mods = Array.from(emailBindRow.mods ?? []).map(m => m.charAt(0) + m.slice(1).toLowerCase());
+                return mods.concat([String(emailBindRow.key ?? "").toUpperCase()]).filter(Boolean).join(" + ");
+            }
+
+            buttonIcon: "mail"
+            text: Translation.tr("Open Email shortcut")
+            alwaysExplain: true
+            badgeText: emailBindRow ? activeKeyLabel : ""
+            textOn: Translation.tr("Bound to %1 in custom/keybinds.lua. Click Apply in the corner to save.").arg(activeKeyLabel)
+            textOff: Translation.tr("One-click bind for Super + Alt + M to open the standalone Email app.")
+            switchOn: emailBindRow !== null
+            onRequested: wanted => {
+                if (wanted) {
+                    HyprlandBinds.saveBind(
+                        emailBindId,
+                        "SUPER + ALT + M",
+                        HyprlandBinds.buildAction("global", "quickshell:emailOpen"),
+                        { description: "Shell: Open Email" }
+                    );
+                } else {
+                    const existing = emailBindRow;
+                    if (!existing)
+                        return;
+                    const id = existing.id || HyprlandBinds.bindId(existing.mods ?? [], existing.key ?? "");
+                    if (HyprlandBinds.managedBind(id)) {
+                        HyprlandBinds.removeBind(id);
+                    } else {
+                        HyprlandBinds.releaseOnly(id, HyprlandBinds.comboSource(existing.mods ?? [], existing.key ?? ""));
+                    }
+                }
+            }
+        }
+
+        HyprToggle {
+            readonly property string calendarBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "C")
+            readonly property var calendarBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
+                && String(row.action ?? "").includes("quickshell:calendarOpen")) ?? null
+            readonly property string activeKeyLabel: {
+                if (!calendarBindRow)
+                    return "Super + Alt + C";
+                const mods = Array.from(calendarBindRow.mods ?? []).map(m => m.charAt(0) + m.slice(1).toLowerCase());
+                return mods.concat([String(calendarBindRow.key ?? "").toUpperCase()]).filter(Boolean).join(" + ");
+            }
+
+            buttonIcon: "calendar_month"
+            text: Translation.tr("Open Calendar shortcut")
+            alwaysExplain: true
+            badgeText: calendarBindRow ? activeKeyLabel : ""
+            textOn: Translation.tr("Bound to %1 in custom/keybinds.lua. Click Apply in the corner to save.").arg(activeKeyLabel)
+            textOff: Translation.tr("One-click bind for Super + Alt + C to open the standalone Calendar app.")
+            switchOn: calendarBindRow !== null
+            onRequested: wanted => {
+                if (wanted) {
+                    HyprlandBinds.saveBind(
+                        calendarBindId,
+                        "SUPER + ALT + C",
+                        HyprlandBinds.buildAction("global", "quickshell:calendarOpen"),
+                        { description: "Shell: Open Calendar" }
+                    );
+                } else {
+                    const existing = calendarBindRow;
+                    if (!existing)
+                        return;
+                    const id = existing.id || HyprlandBinds.bindId(existing.mods ?? [], existing.key ?? "");
+                    if (HyprlandBinds.managedBind(id)) {
+                        HyprlandBinds.removeBind(id);
+                    } else {
+                        HyprlandBinds.releaseOnly(id, HyprlandBinds.comboSource(existing.mods ?? [], existing.key ?? ""));
+                    }
+                }
+            }
+        }
+
+        HyprToggle {
+            readonly property string galleryBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "G")
+            readonly property var galleryBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
+                && String(row.action ?? "").includes("quickshell:galleryOpen")) ?? null
+            readonly property string activeKeyLabel: {
+                if (!galleryBindRow)
+                    return "Super + Alt + G";
+                const mods = Array.from(galleryBindRow.mods ?? []).map(m => m.charAt(0) + m.slice(1).toLowerCase());
+                return mods.concat([String(galleryBindRow.key ?? "").toUpperCase()]).filter(Boolean).join(" + ");
+            }
+
+            buttonIcon: "photo_library"
+            text: Translation.tr("Open Gallery shortcut")
+            alwaysExplain: true
+            badgeText: galleryBindRow ? activeKeyLabel : ""
+            textOn: Translation.tr("Bound to %1 in custom/keybinds.lua. Click Apply in the corner to save.").arg(activeKeyLabel)
+            textOff: Translation.tr("One-click bind for Super + Alt + G to open the standalone Gallery app.")
+            switchOn: galleryBindRow !== null
+            onRequested: wanted => {
+                if (wanted) {
+                    HyprlandBinds.saveBind(
+                        galleryBindId,
+                        "SUPER + ALT + G",
+                        HyprlandBinds.buildAction("global", "quickshell:galleryOpen"),
+                        { description: "Shell: Open Gallery" }
+                    );
+                } else {
+                    const existing = galleryBindRow;
+                    if (!existing)
+                        return;
+                    const id = existing.id || HyprlandBinds.bindId(existing.mods ?? [], existing.key ?? "");
+                    if (HyprlandBinds.managedBind(id)) {
+                        HyprlandBinds.removeBind(id);
+                    } else {
+                        HyprlandBinds.releaseOnly(id, HyprlandBinds.comboSource(existing.mods ?? [], existing.key ?? ""));
+                    }
+                }
+            }
+        }
+
+        HyprToggle {
+            readonly property string fileManagerBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "F")
+            readonly property var fileManagerBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
+                && String(row.action ?? "").includes("quickshell:fileManagerOpen")) ?? null
+            readonly property string activeKeyLabel: {
+                if (!fileManagerBindRow)
+                    return "Super + Alt + F";
+                const mods = Array.from(fileManagerBindRow.mods ?? []).map(m => m.charAt(0) + m.slice(1).toLowerCase());
+                return mods.concat([String(fileManagerBindRow.key ?? "").toUpperCase()]).filter(Boolean).join(" + ");
+            }
+
+            buttonIcon: "folder_open"
+            text: Translation.tr("Open File Manager shortcut")
+            alwaysExplain: true
+            badgeText: fileManagerBindRow ? activeKeyLabel : ""
+            textOn: Translation.tr("Bound to %1 in custom/keybinds.lua. Click Apply in the corner to save.").arg(activeKeyLabel)
+            textOff: Translation.tr("One-click bind for Super + Alt + F to open the standalone File Manager app.")
+            switchOn: fileManagerBindRow !== null
+            onRequested: wanted => {
+                if (wanted) {
+                    HyprlandBinds.saveBind(
+                        fileManagerBindId,
+                        "SUPER + ALT + F",
+                        HyprlandBinds.buildAction("global", "quickshell:fileManagerOpen"),
+                        { description: "Shell: Open File Manager" }
+                    );
+                } else {
+                    const existing = fileManagerBindRow;
+                    if (!existing)
+                        return;
+                    const id = existing.id || HyprlandBinds.bindId(existing.mods ?? [], existing.key ?? "");
+                    if (HyprlandBinds.managedBind(id)) {
+                        HyprlandBinds.removeBind(id);
+                    } else {
+                        HyprlandBinds.releaseOnly(id, HyprlandBinds.comboSource(existing.mods ?? [], existing.key ?? ""));
+                    }
+                }
+            }
+        }
+    }
+
+    ContentSection {
         title: Translation.tr("Add")
         icon: "add"
 

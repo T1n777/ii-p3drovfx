@@ -15,10 +15,14 @@ Singleton {
     // Panels: none of them exist in an app.
     property bool cheatsheetOpen: false
     property bool clockAppOpen: false
+    property string clockAppPendingTab: ""
     property bool healthAppOpen: false
     property bool islandDashboardOpen: false
     property bool modesOpen: false
     property bool notesAppOpen: false
+    property bool notesOpen: false
+    property string timetableRequestedDate: ""
+    property int timetableNavigationRequest: 0
     property bool osdVolumeOpen: false
     property bool overlayOpen: false
     property bool overviewOpen: false

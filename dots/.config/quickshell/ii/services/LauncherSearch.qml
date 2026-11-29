@@ -229,13 +229,7 @@ Singleton {
         if (!app)
             return false;
         AppUsage.recordLaunch(app.id);
-        if (!app.runInTerminal) {
-            app.execute();
-        } else {
-            const args = app.command.map(arg => "'" + StringUtils.shellSingleQuoteEscape(arg) + "'").join(" ");
-            Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e ${args}`]);
-        }
-        return true;
+        return GlobalStates.launchDesktopEntry(app, GlobalStates.activeSearchMonitor);
     }
 
     function aliasAvailable(entry): bool {
@@ -1271,7 +1265,7 @@ Singleton {
             feedbackText: Translation.tr("Result copied to clipboard"),
             execute: () => {
                 if (tool.type === "generator" || arg.length > 0) {
-                    const res = DevToolsRegistry.run(tool.id, arg, tool.defaultOptions);
+                    const res = DevToolsRegistry.run(tool.id, arg, DevToolsRegistry.defaultOptionsFor(tool));
                     if (res.output) {
                         Quickshell.clipboardText = res.output;
                     }
@@ -1290,7 +1284,7 @@ Singleton {
 
     function generatorValue(id: string): string {
         const tool = DevToolsRegistry.byId(id);
-        const res = DevToolsRegistry.run(id, "", tool?.defaultOptions ?? {});
+        const res = DevToolsRegistry.run(id, "", DevToolsRegistry.defaultOptionsFor(tool));
         return String(res.output ?? "");
     }
 
@@ -1529,9 +1523,7 @@ Singleton {
             return [];
         const tabs = [
             { id: "keybinds", label: Translation.tr("Keybinds"), icon: "keyboard", keywords: ["keybinds", "atalhos", "shortcuts", "binds"], enabled: true },
-            { id: "email", label: Translation.tr("Email"), icon: "mail", keywords: ["gmail", "email", "inbox", "mail"], enabled: Config.options.cheatsheet.enableGmail },
             { id: "commands", label: Translation.tr("Commands"), icon: "terminal", keywords: ["commands", "comandos", "cmd"], enabled: Config.options.cheatsheet.enableCommands },
-            { id: "timetable", label: Translation.tr("Timetable"), icon: "calendar_month", keywords: ["timetable", "horário", "aula", "agenda escolar"], enabled: Config.options.cheatsheet.enableTimetable },
             { id: "elements", label: Translation.tr("Elements"), icon: "experiment", keywords: ["periodic", "elements", "tabela periódica"], enabled: Config.options.cheatsheet.enablePeriodicTable },
             { id: "aminoAcids", label: Translation.tr("Amino acids"), icon: "biotech", keywords: ["amino", "aminoácidos", "protein"], enabled: Config.options.cheatsheet.enableAminoAcids },
             { id: "workspaces", label: Translation.tr("Workspaces"), icon: "dashboard", keywords: ["workspaces", "layouts", "perfis"], enabled: Config.options.cheatsheet.enableWorkspaceProfiles }
@@ -3880,6 +3872,7 @@ Singleton {
                     continue;
                 result.push(resultComp.createObject(null, {
                     key: "shell:" + action.id,
+                    id: "shell:" + action.id,
                     name: Translation.tr(action.name),
                     type: action.app ? Translation.tr("App") : Translation.tr("Shell"),
                     comment: action.app ? Translation.tr("Shell app") : Translation.tr(action.category),

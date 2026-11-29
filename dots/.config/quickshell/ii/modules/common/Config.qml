@@ -1129,7 +1129,7 @@ Singleton {
     //
     // Bump `currentConfigVersion` and add a matching block to `migrateRaw()`
     // whenever an existing key changes type or meaning.
-    readonly property int currentConfigVersion: 34
+    readonly property int currentConfigVersion: 35
     // Defaults have to be captured before the file lands, because deserializing
     // is what destroys them. FileView loads asynchronously, so at component
     // completion the adapter still holds nothing but the QML defaults.
@@ -1921,6 +1921,23 @@ Singleton {
             }
         }
 
+        // v34 -> v35: Shell apps (Gallery, Clock, Notes, Calendar, Email, etc.) split
+        // out of Applications into their own section with higher default priority.
+        if (from < 35) {
+            const sectionOrder = raw.search?.sectionOrder;
+            if (Array.isArray(sectionOrder) && sectionOrder.length > 0
+                    && !sectionOrder.some(entry => String(entry?.id ?? entry) === "shellApps")) {
+                const ids = sectionOrder.map(entry => String(entry?.id ?? entry));
+                const appsIndex = ids.indexOf("apps");
+                const bestIndex = ids.indexOf("best");
+                const insertAt = appsIndex >= 0 ? appsIndex : (bestIndex >= 0 ? bestIndex + 1 : 0);
+                sectionOrder.splice(insertAt, 0, {
+                    "id": "shellApps"
+                });
+                console.log("[Config] Added Shell apps search result group above Applications");
+            }
+        }
+
         raw.configVersion = root.currentConfigVersion;
         console.log(`[Config] Migrated config schema ${from} -> ${root.currentConfigVersion}`);
         return true;
@@ -2038,6 +2055,7 @@ Singleton {
             "phone.webcam.connection": ["wifi", "usb"],
             "phone.scrcpy.wireless.codec": ["auto", "h265", "h264"],
             "appearance.fakeScreenRounding": [0, 1, 2, 3, 4],
+            "appearance.qrStyle": ["pixel", "blob", "classic"],
             "background.zoomOutStyle": [0, 1, 2],
             "background.overviewBackgroundStyle": ["", "gnome", "real-gnome", "soft-focus", "camera-push", "depth", "card-lift", "desaturate", "directional", "material-shape"],
             "background.mediaMode.visualizerMode": [0, 1, 2, 3, 4, 5],
@@ -2819,6 +2837,10 @@ Singleton {
                     // TCP port that survives those restarts, until the phone reboots. Off by default:
                     // it reconfigures the phone's debugging daemon, which is the user's call to make.
                     property bool pinAdbPort: false
+                    // Off when an external keeper (such as adbkeeper) owns the wireless adb link. Two keepers
+                    // fight over it and leave two transports for one phone, and plain `adb` then fails with
+                    // "more than one device". Off, the shell only reads `adb devices`.
+                    property bool manageAdbConnection: true
                     // adbd comes back a few seconds after each restart, but whatever was
                     // mirroring died with it — reopen the same window once the phone answers.
                     property bool autoResume: true
@@ -3021,6 +3043,9 @@ Singleton {
                     property bool enable: true
                     // The screen may go over Wi-Fi through the link when no USB is plugged.
                     property bool wireless: true
+                    // Keep playing on this PC too (capture default sink's monitor) instead
+                    // of moving every stream onto a silent virtual sink.
+                    property bool keepPcAudio: true
                 }
                 // The phone's camera as this PC's webcam over ii link, instead of DroidCam.
                 property JsonObject camera: JsonObject {
@@ -3488,6 +3513,8 @@ Singleton {
                 property bool scrollFadeMask: false
                 property bool settingsPerformanceMode: true
                 property int settingsUnloadDelay: 0 // Seconds Settings stays loaded after closing; 0 = unload at once, -1 = never
+                property string qrStyle: "pixel" // Allowed: pixel, blob, classic
+                property bool qrDecoration: true
                 property JsonObject appLaunchAnimation: JsonObject {
                     property bool enable: true
                     property string style: "scale" // Allowed: scale, slide
@@ -5702,6 +5729,7 @@ Singleton {
             }
 
             property JsonObject bar: JsonObject {
+                property bool enable: true
                 property bool borderless: false
                 property bool expressiveGroupColor: false
                 property JsonObject clock: JsonObject {
@@ -5718,7 +5746,7 @@ Singleton {
                     property string activeWindow: "default"
                     property string clock: "expressive" // default, material, expressive, neural, relief
                     property string media: "default" // default | expressive | neural | ring | tonal
-                    property string notification: "default"
+                    property string notification: "default" // notifications_button: default | expressive
                     property string utilButtons: "expressive" // default | expressive | segments | sculpt
                     property string workspaces: "default" // default | minimal | expressive | dock | index
                     property string weather: "expressive" // default | expressive | horizon | tessera | sculpt
@@ -5995,6 +6023,10 @@ Singleton {
                     property bool lockWithScreen: true
                     // Put the login matching the focused window first.
                     property bool suggestForWindow: true
+                    // Keep the backend session alive for this boot and gate
+                    // re-opening behind PAM (fingerprint / system password) or
+                    // an optional PIN. Disabled by default for security.
+                    property bool quickUnlock: false
                 }
 
                 property JsonObject portWatcher: JsonObject {
@@ -6113,7 +6145,7 @@ Singleton {
                     property bool cardAnimation: true
                 }
                 property list<string> screenList: [] // List of names, like "eDP-1", find out with 'hyprctl monitors' command
-                property bool onlyShowOnSingleMonitor: false
+                property bool onlyShowOnSingleMonitor: true
                 property string singleMonitorName: ""
 
                 property JsonObject timers: JsonObject {
@@ -6322,6 +6354,10 @@ Singleton {
                 }
                 property JsonObject agyLauncher: JsonObject {
                     property string colorMode: "tertiaryContainer"
+                }
+                // Notifications button: the pill's palette while something is unread.
+                property JsonObject notificationButton: JsonObject {
+                    property string colorMode: "secondaryContainer"
                 }
                 property JsonObject policies: JsonObject {
                     property string colorMode: "primary"
@@ -6536,9 +6572,10 @@ Singleton {
                 property bool smartGrouping: false
                 property bool isolateMonitors: false
                 property bool showOnlyOnFocusedMonitor: false
-                // The one monitor the dock lives on, by output name (empty:
-                // every monitor; a name that is not connected also means
-                // every monitor, so unplugging it never loses the dock).
+                // Keeps the dock on a single monitor by default (saves ~70-120 MB
+                // of GL context + widget RAM per extra output). When `monitor` is
+                // empty or disconnected, falls back to Quickshell.screens[0].
+                property bool onlyShowOnSingleMonitor: true
                 property string monitor: ""
                 // Nothing in the dock can be dragged to a new place (items,
                 // islands, groups made by dropping).
@@ -6576,6 +6613,7 @@ Singleton {
                 property real height: 56
                 property real hoverRegionHeight: 2
                 property bool pinnedOnStartup: false
+                property bool hideOnEmptyWorkspace: false
                 property bool enablePreview: true
                 property bool enableAppTooltip: false
                 property bool hoverToReveal: true
@@ -7208,6 +7246,47 @@ Singleton {
             }
 
             /**
+             * Standalone Email app (apps/email.qml). Runs in its own qs -p process so closing
+             * it returns all memory to the OS. Account and inbox preferences live in
+             * email-settings.ini inside the app itself.
+             */
+            property JsonObject emailApp: JsonObject {
+                property bool enable: true
+                // Default: open floating at the same size as the Cheatsheet.
+                property bool openFloating: true
+            }
+
+            /**
+             * Standalone Calendar app (apps/calendar.qml). Runs in its own qs -p process so closing
+             * it returns all memory to the OS.
+             */
+            property JsonObject calendarApp: JsonObject {
+                property bool enable: true
+                // Default: open floating at the same size as the Cheatsheet.
+                property bool openFloating: true
+            }
+
+            /**
+             * Standalone Gallery app (apps/gallery.qml). Runs in its own qs -p process so closing
+             * it returns all memory to the OS. Preferences live in `${Directories.appsState}/gallery.json`.
+             */
+            property JsonObject galleryApp: JsonObject {
+                property bool enable: true
+                // Default: open as a centered floating window (1240x780).
+                property bool openFloating: true
+            }
+
+            /**
+             * Standalone File Manager app (apps/filemanager.qml). Runs in its own qs -p process so closing
+             * it returns all memory to the OS. Preferences live in `${Directories.appsState}/filemanager.json`.
+             */
+            property JsonObject fileManagerApp: JsonObject {
+                property bool enable: true
+                // Default: open as a centered floating window (1440x860).
+                property bool openFloating: true
+            }
+
+            /**
              * EasyEffects: the app, and how the quick switchers (island bubble, quick
              * toggle, bar widget, keybinds) behave. Edited from the app's settings page.
              */
@@ -7302,6 +7381,7 @@ Singleton {
              */
             property JsonObject clockApp: JsonObject {
                 property bool enable: true
+                property bool openFloating: true
                 property string startTab: "last" // "last" | "alarms" | "worldClock" | "timer" | "stopwatch" | "pomodoro" | "bedtime" | "reminders"
                 property bool showTimetableEvents: true
                 property int timetableLeadMinutes: 15
@@ -7594,6 +7674,8 @@ Singleton {
                 // Alt+letter on the desktop opens the switcher already searching. Off: typing
                 // searches only once Alt+Tab has opened it.
                 property bool searchAnywhere: false
+                // Switches immediately on a quick Alt+Tab tap without UI delay.
+                property bool snappySwitch: true
             }
 
             // Ctrl+Shift+Super+Q starts the app of the last closed window again, on its workspace.
@@ -7882,6 +7964,9 @@ Singleton {
                     },
                     {
                         "id": "best"
+                    },
+                    {
+                        "id": "shellApps"
                     },
                     {
                         "id": "apps"
@@ -8448,6 +8533,13 @@ Singleton {
                 }
                 property string position: "default"
                 property string sidebarStyle: "default" // "default" | "connect"
+                // How the dashboard opens in the Default shell mode: the full-height sidebar,
+                // or the control center, a floating card that drops from the bar next to the
+                // dashboard button (header + quick toggles only). Connect mode ignores it.
+                property string dashboardStyle: "sidebar" // "sidebar" | "controlCenter"
+                // Off: the dashboard (sidebar and control center) is never loaded and its
+                // keybinds, IPC and buttons open nothing. Saves its whole RAM.
+                property bool dashboardEnabled: true
                 property JsonObject tabletShade: JsonObject {
                     // Height of the strip at the very top that starts the pull-down. It sits
                     // above the bar on the Overlay layer, so whatever it covers stops being

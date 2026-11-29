@@ -231,6 +231,8 @@ PanelWindow {
 
     readonly property bool leftSidebarOpenOnMonitor: GlobalStates.sidebarLeftOpen && screen.name === GlobalStates.effectiveLeftMonitor
     readonly property bool rightSidebarOpenOnMonitor: GlobalStates.sidebarRightOpen && screen.name === GlobalStates.effectiveRightMonitor
+    readonly property bool sidebarKeepsBarVisibleOnMonitor: (topPanel.leftSidebarOpenOnMonitor && !GlobalStates.policiesOpenedByKeybind)
+        || (topPanel.rightSidebarOpenOnMonitor && !GlobalStates.dashboardOpenedByKeybind)
     /// The "keep loaded" sidebars are built only once the panel queue has drained. In
     /// connect mode this window also carries the bar, and building both sidebars with it
     /// delayed the first paint after login. Latched: a later preset hold must not unload them.
@@ -243,13 +245,31 @@ PanelWindow {
                 topPanel.sidebarPreloadAllowed = true;
         }
     }
-    readonly property bool keepRightSidebarContentLoaded: topPanel.sidebarPreloadAllowed && Config.ready && Config.options.sidebar.keepRightSidebarLoaded
+    // A disabled sidebar (GlobalStates.dashboardEnabled / policiesEnabled) is never kept
+    // warm: each slot only preloads when a sidebar it can show is enabled.
+    readonly property bool leftSlotHasSidebar: {
+        const pos = Config.options.sidebar.position;
+        if (pos === "inverted")
+            return GlobalStates.dashboardEnabled;
+        if (pos === "left")
+            return GlobalStates.dashboardEnabled || GlobalStates.policiesEnabled;
+        return GlobalStates.policiesEnabled;
+    }
+    readonly property bool rightSlotHasSidebar: {
+        const pos = Config.options.sidebar.position;
+        if (pos === "inverted")
+            return GlobalStates.policiesEnabled;
+        if (pos === "right")
+            return GlobalStates.dashboardEnabled || GlobalStates.policiesEnabled;
+        return GlobalStates.dashboardEnabled;
+    }
+    readonly property bool keepRightSidebarContentLoaded: topPanel.sidebarPreloadAllowed && Config.ready && Config.options.sidebar.keepRightSidebarLoaded && topPanel.rightSlotHasSidebar
     // Every screen has a TopLayerPanel; only the one the sidebar opens on (the
     // warm monitor, which follows the last open) builds and keeps its content.
     // Without the monitor test each screen built both sidebars - on two
     // monitors the kept-loaded dashboard and policies were paid twice.
     readonly property bool rightSidebarContentWanted: (GlobalStates.sidebarRightOpen || topPanel.keepRightSidebarContentLoaded) && topPanel.rightSidebarWarmOnMonitor
-    readonly property bool keepLeftSidebarContentLoaded: topPanel.sidebarPreloadAllowed && Config.ready && Config.options.sidebar.keepLeftSidebarLoaded
+    readonly property bool keepLeftSidebarContentLoaded: topPanel.sidebarPreloadAllowed && Config.ready && Config.options.sidebar.keepLeftSidebarLoaded && topPanel.leftSlotHasSidebar
     readonly property bool leftSidebarContentWanted: (GlobalStates.sidebarLeftOpen || topPanel.keepLeftSidebarContentLoaded) && topPanel.leftSidebarWarmOnMonitor
     readonly property bool leftSidebarActiveOnMonitor: (GlobalStates.animatedLeftSidebarWidth > 0 || GlobalStates.sidebarLeftOpen) && screen.name === GlobalStates.effectiveLeftMonitor && !(GlobalStates.policiesDetached && topPanel.policiesRenderedOnLeft)
     readonly property bool rightSidebarActiveOnMonitor: (GlobalStates.animatedRightSidebarWidth > 0 || GlobalStates.sidebarRightOpen) && screen.name === GlobalStates.effectiveRightMonitor && !(GlobalStates.policiesDetached && topPanel.policiesRenderedOnRight)
@@ -507,7 +527,7 @@ PanelWindow {
                     target: hoverRegion
                     function onContainsMouseChanged() {
                         if (hoverRegion.containsMouse) {
-                            if (hBarItem.hoverDelay <= 0 || (Config?.options.bar.autoHide.enable && !hBarItem.mustShow) === false || hBarItem.superShow || topPanel.leftSidebarOpenOnMonitor || topPanel.rightSidebarOpenOnMonitor) {
+                            if (hBarItem.hoverDelay <= 0 || (Config?.options.bar.autoHide.enable && !hBarItem.mustShow) === false || hBarItem.superShow || topPanel.sidebarKeepsBarVisibleOnMonitor) {
                                 hBarItem.hoverTriggered = true;
                             } else {
                                 hoverOpenTimer.restart();
@@ -520,7 +540,7 @@ PanelWindow {
                 }
 
                 property bool superShow: false
-                property bool mustShow: hoverTriggered || superShow || topPanel.leftSidebarOpenOnMonitor || topPanel.rightSidebarOpenOnMonitor
+                property bool mustShow: hoverTriggered || superShow || topPanel.sidebarKeepsBarVisibleOnMonitor
 
                 MouseArea {
                     id: hoverRegion
@@ -661,6 +681,16 @@ PanelWindow {
                 Behavior on hiddenAmount {
                     animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(hBarItem)
                 }
+
+                QtObject {
+                    id: hBarVisibleHeightPublisher
+                    readonly property string screenName: topPanel.screen ? topPanel.screen.name : ""
+                    readonly property real visibleHeight: Math.min(Appearance.sizes.barHeight,
+                        Math.max(0, Appearance.sizes.barHeight + (topPanel.barBottom ? barContent.anchors.bottomMargin : barContent.anchors.topMargin)))
+                    onVisibleHeightChanged: GlobalStates.setHorizontalBarVisibleHeight(hBarVisibleHeightPublisher.screenName, hBarVisibleHeightPublisher.visibleHeight)
+                    Component.onCompleted: GlobalStates.setHorizontalBarVisibleHeight(hBarVisibleHeightPublisher.screenName, hBarVisibleHeightPublisher.visibleHeight)
+                    Component.onDestruction: GlobalStates.setHorizontalBarVisibleHeight(hBarVisibleHeightPublisher.screenName, 0)
+                }
             }
         }
     }
@@ -731,7 +761,7 @@ PanelWindow {
                     target: hoverRegion
                     function onContainsMouseChanged() {
                         if (hoverRegion.containsMouse) {
-                            if (vBarItem.hoverDelay <= 0 || (Config?.options.bar.autoHide.enable && !vBarItem.mustShow) === false || vBarItem.superShow || topPanel.leftSidebarOpenOnMonitor || topPanel.rightSidebarOpenOnMonitor) {
+                            if (vBarItem.hoverDelay <= 0 || (Config?.options.bar.autoHide.enable && !vBarItem.mustShow) === false || vBarItem.superShow || topPanel.sidebarKeepsBarVisibleOnMonitor) {
                                 vBarItem.hoverTriggered = true;
                             } else {
                                 hoverOpenTimer.restart();
@@ -744,7 +774,7 @@ PanelWindow {
                 }
 
                 property bool superShow: false
-                property bool mustShow: hoverTriggered || superShow || topPanel.leftSidebarOpenOnMonitor || topPanel.rightSidebarOpenOnMonitor
+                property bool mustShow: hoverTriggered || superShow || topPanel.sidebarKeepsBarVisibleOnMonitor
 
                 MouseArea {
                     id: hoverRegion
@@ -894,6 +924,17 @@ PanelWindow {
 
                 Behavior on hiddenAmount {
                     animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(vBarItem)
+                }
+
+                QtObject {
+                    id: vBarVisibleWidthPublisher
+                    readonly property string screenName: topPanel.screen ? topPanel.screen.name : ""
+                    readonly property real visibleWidth: topPanel.barOnRight
+                        ? Math.max(0, hoverRegion.width - barContent.x)
+                        : Math.max(0, barContent.x + barContent.width)
+                    onVisibleWidthChanged: GlobalStates.setVerticalBarVisibleWidth(vBarVisibleWidthPublisher.screenName, vBarVisibleWidthPublisher.visibleWidth)
+                    Component.onCompleted: GlobalStates.setVerticalBarVisibleWidth(vBarVisibleWidthPublisher.screenName, vBarVisibleWidthPublisher.visibleWidth)
+                    Component.onDestruction: GlobalStates.setVerticalBarVisibleWidth(vBarVisibleWidthPublisher.screenName, 0)
                 }
             }
         }
@@ -1050,7 +1091,7 @@ PanelWindow {
                 if (pos === "inverted") {
                     return leftDashboardContentComponent;
                 } else if (pos === "left") {
-                    if (GlobalStates.dashboardPanelOpen) {
+                    if (GlobalStates.dashboardPanelOpen || !GlobalStates.policiesEnabled) {
                         return leftDashboardContentComponent;
                     } else {
                         return policiesContentComponent;
@@ -1190,7 +1231,7 @@ PanelWindow {
                 if (pos === "inverted") {
                     return policiesContentComponent;
                 } else if (pos === "right") {
-                    if (GlobalStates.sidebarLeftOpen) {
+                    if (GlobalStates.sidebarLeftOpen || !GlobalStates.dashboardEnabled) {
                         return policiesContentComponent;
                     } else {
                         return rightDashboardContentComponent;

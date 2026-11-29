@@ -44,7 +44,10 @@ class DynamicIslandOverviewUnstickContractTests(unittest.TestCase):
         self.assertIn("GlobalStates.toggleOverview();", NOTCH_ISLAND)
 
     def test_globalstates_superdown_unlatches(self):
-        self.assertIn("function collapseDynamicIsland(): void {\n        root.superDown = false;\n        collapseIslandRequested();\n    }", STATES)
+        collapse_fn = STATES.split("function collapseDynamicIsland(): void {", 1)[1].split("}", 1)[0]
+        self.assertIn("root.superDown = false;", collapse_fn)
+        self.assertIn("root.islandDashboardOpen = false;", collapse_fn)
+        self.assertIn("collapseIslandRequested();", collapse_fn)
         self.assertIn('event.name === "workspace" || event.name === "workspacev2" || event.name === "focusedmon"', STATES)
         self.assertIn("root.superDown = false;", STATES)
 

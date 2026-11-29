@@ -722,7 +722,7 @@ Singleton {
         { id: "scratchpad", name: Translation.tr("Scratchpad"), icon: "inventory_2", toggle: true }
     ]
     readonly property var allowedActions: root.remoteEnabled ? root.actions : []
-    readonly property var capabilities: (root.remoteEnabled ? ["remote", "workspaces", "modes", "presets"] : [])
+    readonly property var capabilities: (root.remoteEnabled ? ["remote", "workspaces", "modes", "presets", "unlock"] : [])
         .concat(root.remoteEnabled ? ["display", "modeActions"] : [])
         .concat(root.powerEnabled ? ["power"] : [])
         .concat(root.audioEnabled ? ["audio"] : [])
@@ -748,7 +748,7 @@ Singleton {
         .concat(root.filesEnabled ? ["files"] : [])
         .concat(root.galleryEnabled ? ["gallery"] : [])
         .concat(root.touchpadEnabled ? ["touchpad"] : [])
-        .concat(root.drawEnabled && LiveDraw.enabled ? ["draw"] : [])
+        .concat(root.drawEnabled ? ["draw"] : [])
         .concat(root.presentEnabled ? ["present"] : [])
         .concat(PhoneScreenService.enabled ? (PhoneScreenService.wirelessEnabled ? ["screen", "screenWifi", "screenTools", "screenAudio", "screenUdp"] : ["screen", "screenTools"]) : [])
         .concat(root.cameraEnabled ? ["camera"] : [])
@@ -773,11 +773,11 @@ Singleton {
     // What is on right now, read from the same state the shell itself draws from.
     readonly property bool _aodUp: (GlobalStates.oledSaverMonitors ?? []).length > 0
     readonly property var activeActions: {
-        if (!root.remoteEnabled)
-            return root._deckActive;
         const on = [];
         if (GlobalStates.screenLocked)
             on.push("lock");
+        if (!root.remoteEnabled)
+            return on.concat(root._deckActive);
         if (GlobalStates.screenLocked && root._aodUp)
             on.push("lockAod");
         if (!GlobalStates.screenLocked && root._aodUp)
@@ -826,9 +826,13 @@ Singleton {
             GlobalStates.toggleOledSaver();
             return "";
         case "mediaMode":
+            if (GlobalStates.screenLocked)
+                return "locked";
             GlobalStates.requestMediaMode("toggle");
             return "";
         case "scratchpad":
+            if (GlobalStates.screenLocked)
+                return "locked";
             Hyprland.dispatch(`hl.dsp.workspace.toggle_special("special")`);
             return "";
         }
@@ -976,12 +980,12 @@ Singleton {
     }
 
     function _runDeck(id): string {
+        if (GlobalStates.screenLocked)
+            return "locked";
         if (id.startsWith("g:")) {
             const action = id.slice(2);
             if (root._deckSkip.includes(action) || !TouchGestureActionRegistry.actions.some(a => a.id === action))
                 return "not_found";
-            if (action === "lock" && GlobalStates.screenLocked)
-                return "locked";
             TouchGestureActionRegistry.trigger(action, Hyprland.focusedMonitor?.name ?? "");
             return "";
         }
@@ -1120,8 +1124,34 @@ Singleton {
     // Phone tab (KdeConnectService) and the desktop popups read them from here.
 
     readonly property string iconDir: `${root.stateDir}/icons`
-    /// [{ key, pkg, app, title, text, time, image, actions: [{ i, label, reply, hint }] }]
+    /// [{ dev, key, pkg, app, title, text, time, image, actions: [{ i, label, reply, hint }] }]
     property var linkNotifications: []
+    /// dev id → notification list for that phone.
+    property var linkNotificationsByDev: ({})
+
+    function notificationsFor(deviceId): var {
+        const id = root._peerOf(deviceId);
+        return id ? (root.linkNotificationsByDev[id] ?? []) : [];
+    }
+
+    function _setDevNotifs(dev, list): void {
+        const id = String(dev ?? "");
+        if (!id)
+            return;
+        const next = Object.assign({}, root.linkNotificationsByDev);
+        if (list && list.length > 0)
+            next[id] = list;
+        else
+            delete next[id];
+        root.linkNotificationsByDev = next;
+        const flat = [];
+        for (const k of Object.keys(next)) {
+            const arr = next[k];
+            if (Array.isArray(arr))
+                for (let i = 0; i < arr.length; i++) flat.push(arr[i]);
+        }
+        root.linkNotifications = flat;
+    }
     /// Live updates sent over the link: the same payload as an `iilive1:` relay.
     property var linkLives: []
     /// Apps seen by the phone's notification listener: [{ pkg, name, blocked }]
@@ -1189,9 +1219,10 @@ Singleton {
         return /^[A-Za-z0-9._]+$/.test(pkg ?? "") ? `${root.iconDir}/${pkg}.png` : "";
     }
 
-    function _notif(n): var {
+    function _notif(n, dev): var {
         const actions = Array.isArray(n?.actions) ? n.actions : [];
         return {
+            dev: String(dev ?? n?.dev ?? ""),
             key: String(n?.key ?? ""),
             pkg: String(n?.pkg ?? ""),
             app: String(n?.app ?? ""),
@@ -1205,10 +1236,11 @@ Singleton {
         };
     }
 
-    function _upsertNotif(n): void {
-        const list = root.linkNotifications.filter(x => x.key !== n.key);
+    function _upsertNotif(dev, n): void {
+        const id = String(dev ?? n.dev ?? "");
+        const list = (root.linkNotificationsByDev[id] ?? []).filter(x => x.key !== n.key);
         list.push(n);
-        root.linkNotifications = list;
+        root._setDevNotifs(id, list);
     }
 
     /// A new notification (not an update of the same text) pops up like any phone one.
@@ -1337,19 +1369,29 @@ Singleton {
         });
     }
 
-    function _send(m): void {
-        if (root.notifsLive)
-            root.sendTo(root.notifDev, m);
+    function _notifOwner(key): string {
+        const found = root.linkNotifications.find(x => x.key === String(key));
+        return found?.dev || root.notifDev;
     }
     function notifDismiss(key): void {
-        root._send({ t: "notifAct", key: String(key), a: "dismiss" });
-        root.linkNotifications = root.linkNotifications.filter(x => x.key !== key);
+        const k = String(key);
+        const dev = root._notifOwner(k);
+        if (dev) {
+            root.sendTo(dev, { t: "notifAct", key: k, a: "dismiss" });
+            root._setDevNotifs(dev, (root.linkNotificationsByDev[dev] ?? []).filter(x => x.key !== k));
+        }
     }
     function notifAction(key, index): void {
-        root._send({ t: "notifAct", key: String(key), a: "action", i: Number(index) });
+        const k = String(key);
+        const dev = root._notifOwner(k);
+        if (dev)
+            root.sendTo(dev, { t: "notifAct", key: k, a: "action", i: Number(index) });
     }
     function notifReply(key, index, text): void {
-        root._send({ t: "notifAct", key: String(key), a: "reply", i: Number(index), text: String(text) });
+        const k = String(key);
+        const dev = root._notifOwner(k);
+        if (dev)
+            root.sendTo(dev, { t: "notifAct", key: k, a: "reply", i: Number(index), text: String(text) });
     }
     function setNotifBlocked(pkg, blocked): void {
         const cleanPkg = String(pkg ?? "");
@@ -1367,7 +1409,7 @@ Singleton {
             : app);
         notifAppsFile.setText(JSON.stringify(root.notifApps));
         if (nextBlocked)
-            root.linkNotifications = root.linkNotifications.filter(x => x.pkg !== cleanPkg);
+            root._setDevNotifs(dev, (root.linkNotificationsByDev[dev] ?? []).filter(x => x.pkg !== cleanPkg));
     }
 
     // ── Clipboard ───────────────────────────────────────────────────────
@@ -1798,6 +1840,8 @@ Singleton {
 
     /// { battery: { level, charging, plug, temp, health }, net: { type, signal }, ringer, peripherals: [{ id, name, kind, level }], at } or null.
     property var phoneStatus: null
+    /// dev id → last status object (battery, net, ringer, peripherals, at).
+    property var phoneStatuses: ({})
     readonly property string contactsDir: `${root.stateDir}/contacts`
 
     FileView {
@@ -1872,14 +1916,20 @@ Singleton {
         }
     }
 
-    function _status(m): void {
-        root.phoneStatus = {
+    function _status(dev, m): void {
+        const st = {
             battery: m.battery ?? null,
             net: m.net ?? null,
             ringer: String(m.ringer ?? ""),
             peripherals: root._sanitizePeripherals(m.peripherals),
             at: Date.now()
         };
+        root.phoneStatus = st;
+        if (dev) {
+            const next = Object.assign({}, root.phoneStatuses);
+            next[dev] = st;
+            root.phoneStatuses = next;
+        }
         if ("alarm" in m)
             PhoneAlarmService.fromLink(m.alarm);
     }
@@ -3630,7 +3680,15 @@ Singleton {
             canRedo: LiveDraw.canRedo(key)
         };
     }
-    readonly property string _drawKey: root._drawDev !== "" ? JSON.stringify(root._drawState()) : ""
+    readonly property string _drawKey: {
+        if (root._drawDev === "")
+            return "";
+        if (!root.drawEnabled)
+            return JSON.stringify({ t: "draw", err: "disabled" });
+        if (!LiveDraw.enabled)
+            return JSON.stringify({ t: "draw", err: "liveDraw" });
+        return JSON.stringify(root._drawState());
+    }
     on_DrawKeyChanged: {
         if (root._drawKey === "")
             root._sentKeys["draw"] = "";
@@ -3641,27 +3699,56 @@ Singleton {
     }
 
     function _draw(dev, m): void {
-        if (!root.drawEnabled || !LiveDraw.enabled)
-            return root.sendTo(dev, { t: "draw", err: "disabled" });
-        if (m.s !== undefined) {
-            if (dev === root._drawDev && LiveDraw.trayOpen)
-                LiveDraw.remoteStroke(String(m.s), Array.isArray(m.p) ? m.p : []);
-            return;
-        }
-        switch (String(m.a ?? "")) {
-        case "start":
-            root._drawDev = dev;
-            LiveDraw.open();
-            root._sentKeys["draw"] = "";
-            root.sendTo(dev, root._drawState());
-            return;
-        case "stop":
+        const a = String(m.a ?? "");
+        if (a === "stop") {
             // Leaving the pad puts live draw away too (the ink stays, as with the tray).
             if (root._drawDev === dev) {
                 root._drawDev = "";
                 LiveDraw.close();
             }
             return;
+        }
+        if (!root.drawEnabled)
+            return root.sendTo(dev, { t: "draw", err: "disabled" });
+        if (a === "enableLiveDraw") {
+            if (Config.ready) {
+                if (PanelFamily.isTablet) {
+                    if (Config.options?.tablet?.liveDraw)
+                        Config.options.tablet.liveDraw.enable = true;
+                } else if (Config.options?.liveDraw) {
+                    Config.options.liveDraw.enable = true;
+                }
+            }
+            if (!LiveDraw.enabled) {
+                root._drawDev = dev;
+                return root.sendTo(dev, { t: "draw", err: "liveDraw" });
+            }
+            root._drawDev = dev;
+            LiveDraw.open();
+            const st = root._drawState();
+            root._sentKeys["draw"] = JSON.stringify(st);
+            root.sendTo(dev, st);
+            return;
+        }
+        if (!LiveDraw.enabled) {
+            if (a === "start")
+                root._drawDev = dev;
+            return root.sendTo(dev, { t: "draw", err: "liveDraw" });
+        }
+        if (m.s !== undefined) {
+            if (dev === root._drawDev && LiveDraw.trayOpen)
+                LiveDraw.remoteStroke(String(m.s), Array.isArray(m.p) ? m.p : []);
+            return;
+        }
+        switch (a) {
+        case "start": {
+            root._drawDev = dev;
+            LiveDraw.open();
+            const st = root._drawState();
+            root._sentKeys["draw"] = JSON.stringify(st);
+            root.sendTo(dev, st);
+            return;
+        }
         case "tool":
             if (String(m.tool) === "eraser")
                 LiveDraw.eraser = true;
@@ -3679,7 +3766,7 @@ Singleton {
         case "undo":
         case "redo":
         case "clear":
-            LiveDraw.command(String(m.a), null);
+            LiveDraw.command(a, null);
             return;
         case "close":
             LiveDraw.close();
@@ -3986,39 +4073,43 @@ Singleton {
     // so the Phone tab, the dock, widgets and quick toggles work with ii tools alone;
     // its actions come here when that device is the one picked.
 
-    /// The paired phone, as KdeConnectService's devices look; null when none.
-    readonly property var phoneDevice: {
+    /// All paired phones, as KdeConnectService's devices look.
+    readonly property var phoneDevices: {
         if (!root.enabled || root.peers.length === 0)
-            return null;
-        const peer = root.peers[0];
-        const conn = root.connections[peer.id] ?? null;
-        const caps = root.phoneCaps[peer.id] ?? [];
-        const st = root.phoneStatus;
-        const plugins = ["kdeconnect_share", "kdeconnect_findmyphone", "kdeconnect_ping"];
-        if (caps.includes("notifs")) plugins.push("kdeconnect_notifications");
-        if (caps.includes("clip")) plugins.push("kdeconnect_clipboard");
-        if (caps.includes("calls")) plugins.push("kdeconnect_telephony");
-        if (caps.includes("contacts")) plugins.push("kdeconnect_contacts");
-        if (caps.includes("status")) plugins.push("kdeconnect_battery", "kdeconnect_connectivity_report");
-        if (caps.includes("files") && root.filesEnabled) plugins.push("kdeconnect_sftp");
-        return {
-            id: `iitools:${peer.id}`,
-            name: peer.name || peer.model || Translation.tr("Phone"),
-            type: "smartphone",
-            icon: "smartphone",
-            reachable: conn !== null,
-            paired: true,
-            charge: conn && st?.battery ? Number(st.battery.level ?? -1) : -1,
-            charging: !!(conn && st?.battery?.charging),
-            peripherals: conn && Array.isArray(st?.peripherals) ? st.peripherals : [],
-            signalType: st?.net?.type === "wifi" ? "Wi-Fi" : st?.net?.type === "cellular" ? Translation.tr("Mobile") : "",
-            signalStrength: Math.max(0, Number(st?.net?.signal ?? 0)),
-            supportedPlugins: plugins,
-            loadedPlugins: plugins,
-            reachableAddresses: conn ? [conn.addr] : [],
-            backend: "iitools"
-        };
+            return [];
+        return root.peers.map(peer => {
+            const conn = root.connections[peer.id] ?? null;
+            const caps = root.phoneCaps[peer.id] ?? [];
+            const st = root.phoneStatuses[peer.id] ?? (root.peers.length === 1 ? root.phoneStatus : null);
+            const plugins = ["kdeconnect_share", "kdeconnect_findmyphone", "kdeconnect_ping"];
+            if (caps.includes("notifs")) plugins.push("kdeconnect_notifications");
+            if (caps.includes("clip")) plugins.push("kdeconnect_clipboard");
+            if (caps.includes("calls")) plugins.push("kdeconnect_telephony");
+            if (caps.includes("contacts")) plugins.push("kdeconnect_contacts");
+            if (caps.includes("status")) plugins.push("kdeconnect_battery", "kdeconnect_connectivity_report");
+            if (caps.includes("files") && root.filesEnabled) plugins.push("kdeconnect_sftp");
+            return {
+                id: `iitools:${peer.id}`,
+                name: peer.name || peer.model || Translation.tr("Phone"),
+                type: "smartphone",
+                icon: "smartphone",
+                reachable: conn !== null,
+                paired: true,
+                charge: conn && st?.battery ? Number(st.battery.level ?? -1) : -1,
+                charging: !!(conn && st?.battery?.charging),
+                peripherals: conn && Array.isArray(st?.peripherals) ? st.peripherals : [],
+                signalType: st?.net?.type === "wifi" ? "Wi-Fi" : st?.net?.type === "cellular" ? Translation.tr("Mobile") : "",
+                signalStrength: Math.max(0, Number(st?.net?.signal ?? 0)),
+                supportedPlugins: plugins,
+                loadedPlugins: plugins,
+                reachableAddresses: conn ? [conn.addr] : [],
+                backend: "iitools"
+            };
+        });
     }
+
+    /// The primary paired phone (first reachable, else first paired); null when none.
+    readonly property var phoneDevice: root.phoneDevices.find(d => d.reachable) ?? root.phoneDevices[0] ?? null
 
     function _peerOf(deviceId): string {
         return String(deviceId ?? "").replace(/^iitools:/, "");
@@ -4027,11 +4118,45 @@ Singleton {
     /// The phone that announced it can be controlled from routines (Modes' phoneControl).
     readonly property string phoneControlDev: root._capDev("ctl")
 
+    /// dev id → true while "find my phone" is ringing.
+    property var ringing: ({})
+
+    function isRinging(deviceId): bool {
+        const id = root._peerOf(deviceId);
+        return id !== "" && root.ringing[id] === true;
+    }
+
+    function _setRinging(dev, on): void {
+        const id = root._peerOf(dev);
+        if (!id)
+            return;
+        const next = Object.assign({}, root.ringing);
+        if (on)
+            next[id] = true;
+        else
+            delete next[id];
+        root.ringing = next;
+        if (on)
+            ringFallbackTimer.restart();
+        else if (Object.keys(next).length === 0)
+            ringFallbackTimer.stop();
+    }
+
+    // Fallback for older phone apps that do not emit `{"t":"act","ringing":false}`.
+    Timer {
+        id: ringFallbackTimer
+        interval: 60000
+        repeat: false
+        onTriggered: root.ringing = ({})
+    }
+
     /// Something the phone does by itself: `{ kind, ...fields }` (see ModeActions.phoneControlRequest).
     function phoneControl(req): bool {
         if (root.phoneControlDev === "")
             return false;
         root.sendTo(root.phoneControlDev, Object.assign({ t: "act", a: "ctl" }, req));
+        if (req?.kind === "ring")
+            root._setRinging(root.phoneControlDev, true);
         return true;
     }
 
@@ -4041,6 +4166,8 @@ Singleton {
         if (root.connections[dev] === undefined)
             return false;
         root.sendTo(dev, Object.assign({ t: "act", a: action }, fields ?? {}));
+        if (action === "ring")
+            root._setRinging(dev, fields?.on !== false);
         return true;
     }
 
@@ -4615,6 +4742,8 @@ Singleton {
 
     /// Runs a command that carries an argument; returns "" when done, or why not.
     function _runArg(action, arg): string {
+        if (GlobalStates.screenLocked && root._remoteArgActions.includes(action))
+            return "locked";
         switch (action) {
         case "workspace": {
             const n = Number(arg);
@@ -4776,6 +4905,66 @@ Singleton {
         }
     }
 
+    // ── Remote unlock ───────────────────────────────────────────────────
+    // Delegates password verification to the active LockScreen's PamContext and
+    // replies with ok or err (wrong_password / busy / unavailable / timeout).
+    property var _pendingUnlock: null
+
+    Timer {
+        id: unlockTimeoutTimer
+        interval: 10000
+        onTriggered: {
+            const req = root._pendingUnlock;
+            root._pendingUnlock = null;
+            console.warn("[IiLink] unlock timed out");
+            if (req)
+                root.sendTo(req.dev, { t: "err", id: req.id, code: "timeout" });
+        }
+    }
+
+    Connections {
+        target: GlobalStates
+        function onRemoteUnlockFinished(ok, code) {
+            unlockTimeoutTimer.stop();
+            const req = root._pendingUnlock;
+            root._pendingUnlock = null;
+            if (!req)
+                return;
+            if (!ok)
+                console.warn("[IiLink] unlock failed:", code);
+            root.sendTo(req.dev, ok ? { t: "ok", id: req.id } : { t: "err", id: req.id, code: code || "wrong_password" });
+        }
+    }
+
+    function _runUnlock(dev, id, arg): void {
+        if (!root.remoteEnabled) {
+            root.sendTo(dev, { t: "err", id: id, code: "disabled" });
+            return;
+        }
+        if (!GlobalStates.screenLocked) {
+            root.sendTo(dev, { t: "ok", id: id });
+            return;
+        }
+        const ctx = GlobalStates.activeLockContext;
+        if (!ctx) {
+            console.warn("[IiLink] unlock: activeLockContext is null");
+            root.sendTo(dev, { t: "err", id: id, code: "unavailable" });
+            return;
+        }
+        if (root._pendingUnlock !== null) {
+            root.sendTo(dev, { t: "err", id: id, code: "busy" });
+            return;
+        }
+        if (typeof arg !== "string" || arg.length === 0) {
+            console.warn("[IiLink] unlock: bad_arg, type =", typeof arg);
+            root.sendTo(dev, { t: "err", id: id, code: "bad_arg" });
+            return;
+        }
+        root._pendingUnlock = { dev: dev, id: id };
+        unlockTimeoutTimer.restart();
+        ctx.tryRemoteUnlock(arg);
+    }
+
     // ── Public API ──────────────────────────────────────────────────────
     function startPairing(): void {
         root.lastPaired = null;
@@ -4931,6 +5120,10 @@ Singleton {
             const id = Number(m.id ?? 0);
             const action = String(m.a ?? "");
             let why;
+            if (action === "unlock") {
+                root._runUnlock(dev, id, m.arg);
+                return;
+            }
             if (action === "live")
                 why = root.pcLiveEnabled ? root._runLive(m.arg) : "disabled";
             else if (action === "focus")
@@ -4942,18 +5135,18 @@ Singleton {
             else if (action === "pcLyrics")
                 why = root.pcMediaEnabled ? root._runPcLyrics(dev, m.arg) : "disabled";
             else if (action === "clip")
-                why = root.clipEnabled ? root._clipFromPhone(dev, m.arg) : "disabled";
+                why = !root.clipEnabled ? "disabled" : (GlobalStates.screenLocked ? "locked" : root._clipFromPhone(dev, m.arg));
             else if (action === "clipPull") {
                 root._clipPull(dev, id, m.arg);
                 return;
             } else if (action === "clipCopyPc")
                 why = root._clipCopyPc(m.arg);
             else if (action === "share")
-                why = root.shareEnabled ? root._share(m.arg) : "disabled";
+                why = !root.shareEnabled ? "disabled" : (GlobalStates.screenLocked ? "locked" : root._share(m.arg));
             else if (action === "deck")
                 why = root.deckEnabled ? root._runDeck(String(m.arg ?? "")) : "disabled";
             else if (action === "power")
-                why = root.powerEnabled ? root._runPower(String(m.arg ?? "")) : "disabled";
+                why = !root.powerEnabled ? "disabled" : (GlobalStates.screenLocked ? "locked" : root._runPower(String(m.arg ?? "")));
             else if (root._remoteArgActions.includes(action))
                 why = root.remoteEnabled ? root._runArg(action, m.arg) : "disabled";
             else if (root._audioArgActions.includes(action))
@@ -5008,7 +5201,7 @@ Singleton {
             return;
         case "status":
             if (root.phoneDataEnabled)
-                root._status(m);
+                root._status(dev, m);
             return;
         case "phonePerf":
             if (root.phoneDataEnabled && dev === root._phonePerfSubDev)
@@ -5030,6 +5223,10 @@ Singleton {
             return;
         case "draw":
             root._draw(dev, m);
+            return;
+        case "act":
+            if (typeof m.ringing === "boolean")
+                root._setRinging(dev, m.ringing);
             return;
         case "present":
             root._present(dev, m);
@@ -5085,8 +5282,10 @@ Singleton {
             return;
         }
         case "notifs":
-            if (dev === root.notifDev)
-                root.linkNotifications = Array.isArray(m.list) ? m.list.map(root._notif).filter(n => n.key !== "") : [];
+            if (root.notifsEnabled) {
+                const list = Array.isArray(m.list) ? m.list.map(x => root._notif(x, dev)).filter(n => n.key !== "") : [];
+                root._setDevNotifs(dev, list);
+            }
             return;
         case "notifApps":
             if (root.notifsEnabled && (root.notifDev === "" || dev === root.notifDev)) {
@@ -5095,18 +5294,18 @@ Singleton {
             }
             return;
         case "notif": {
-            if (dev !== root.notifDev)
+            if (!root.notifsEnabled)
                 return;
-            const n = root._notif(m.n);
+            const n = root._notif(m.n, dev);
             if (n.key === "")
                 return;
-            const previous = root.linkNotifications.find(x => x.key === n.key) ?? null;
-            root._upsertNotif(n);
+            const previous = (root.linkNotificationsByDev[dev] ?? []).find(x => x.key === n.key) ?? null;
+            root._upsertNotif(dev, n);
             root._popupNotif(n, previous);
             return;
         }
         case "notifGone":
-            root.linkNotifications = root.linkNotifications.filter(x => x.key !== String(m.key ?? ""));
+            root._setDevNotifs(dev, (root.linkNotificationsByDev[dev] ?? []).filter(x => x.key !== String(m.key ?? "")));
             return;
         case "live": {
             if (dev !== root.notifDev || !m.p || typeof m.p !== "object")
@@ -5234,11 +5433,12 @@ Singleton {
             if (root._presentDev === ev.dev)
                 root._presentDev = "";
             root._releasePcLyricsDev(String(ev.dev));
+            root._setRinging(String(ev.dev), false);
             IiCameraService.handleDisconnect(String(ev.dev));
             IiMicService.handleDisconnect(String(ev.dev));
-            // Without the phone that sent them they go stale: KDE Connect's list takes over.
+            // Without the phone that sent them they go stale: clear only this phone's notifications.
+            root._setDevNotifs(String(ev.dev), []);
             if (!root.notifsLive) {
-                root.linkNotifications = [];
                 root.linkLives = [];
             }
             break;
@@ -5331,6 +5531,12 @@ Singleton {
         function continueOnPc(): string {
             const p = root.pcMediaPlayer ?? MprisController.activePlayer;
             return p && root.continueOnLinkedPc(p, root.handoffPc) ? "ok" : "unavailable";
+        }
+        /// A notification on the connected phone, for scripts: "ok" once handed to the link (no
+        /// receipt comes back), "no_phone" when none is connected.
+        function ping(text: string): string {
+            const dev = Object.keys(root.connections)[0] ?? "";
+            return dev !== "" && root.phoneAct(dev, "ping", { text: text }) ? "ok" : "no_phone";
         }
         /// The linked PCs: name, fingerprint and whether each is connected.
         function pcs(): string {
@@ -5506,6 +5712,8 @@ Singleton {
         onExited: (code, status) => {
             root.running = false;
             root.connections = ({});
+            root.ringing = ({});
+            ringFallbackTimer.stop();
             root.pairing = null;
             root._clearPcLyricsWatchers();
             if (root._restartPending) {

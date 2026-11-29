@@ -10,6 +10,7 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
 import qs.modules.ii.wrappedFrame
+import qs.modules.ii.bar.registry
 import qs.modules.ii.bar.shared
 import qs.modules.ii.bar
 
@@ -72,10 +73,7 @@ Scope {
         }
         property bool showBarBackground: (hasActiveWindows && Config.options.bar.barBackgroundStyle === 2) || Config.options.bar.barBackgroundStyle === 1 || Config.options.bar.barBackgroundStyle === 3
 
-        BarThemes {
-            id: barThemes
-        }
-        property var activeTheme: barThemes.getTheme(Config.options.bar.expressiveColorTheme)
+        readonly property var activeTheme: BarWidgetRegistry.activeTheme
 
         // The Dynamic Island style reserves the whole strip but draws only a pill
         // centred in it: the dock reads what is really occupied to take the rest.
@@ -123,6 +121,15 @@ Scope {
             }
         }
 
+        QtObject {
+            id: visibleHeightPublisher
+            readonly property string screenName: root.screen ? root.screen.name : ""
+            readonly property real visibleHeight: Math.min(Appearance.sizes.barHeight,
+                Math.max(0, Appearance.sizes.barHeight + (root.isBottom ? barContent.anchors.bottomMargin : barContent.anchors.topMargin)))
+            onVisibleHeightChanged: GlobalStates.setHorizontalBarVisibleHeight(visibleHeightPublisher.screenName, visibleHeightPublisher.visibleHeight)
+            Component.onCompleted: GlobalStates.setHorizontalBarVisibleHeight(visibleHeightPublisher.screenName, visibleHeightPublisher.visibleHeight)
+            Component.onDestruction: GlobalStates.setHorizontalBarVisibleHeight(visibleHeightPublisher.screenName, 0)
+        }
         // ── Window tracking (for showBarBackground) ──────────────────────────
         Connections {
             enabled: Config.options.bar.barBackgroundStyle === 2 || (Config.options.bar.barBackgroundStyle === 3 && (BarInteraction.cornerStyle === 0 || BarInteraction.cornerStyle === 1))
@@ -217,7 +224,7 @@ Scope {
                 GlobalStates.reportTopShellHover(screenKey, hoverRegion.containsMouse);
                 if (hoverRegion.containsMouse) {
                     hoverCloseTimer.stop();
-                    if (barRoot.hoverDelay <= 0 || barRoot.hiddenAmount < 1 || barRoot.superShow || GlobalStates.sidebarLeftOpen || GlobalStates.sidebarRightOpen) {
+                    if (barRoot.hoverDelay <= 0 || barRoot.hiddenAmount < 1 || barRoot.superShow || GlobalStates.sidebarKeepsBarVisible) {
                         barRoot.hoverTriggered = true;
                     } else {
                         hoverOpenTimer.restart();
@@ -230,7 +237,7 @@ Scope {
         }
 
         property bool superShow: false
-        readonly property bool localBarRevealed: hoverTriggered || superShow || GlobalStates.sidebarLeftOpen || GlobalStates.sidebarRightOpen || GlobalStates.editMode || GlobalStates.anyBarPopupOpen
+        readonly property bool localBarRevealed: hoverTriggered || superShow || GlobalStates.sidebarKeepsBarVisible || GlobalStates.editMode || GlobalStates.anyBarPopupOpen
         onLocalBarRevealedChanged: {
             if (BarInteraction.isIslandInBarCenter) {
                 GlobalStates.barInBarRevealed = localBarRevealed;
@@ -357,12 +364,12 @@ Scope {
                     topMargin: -barRoot.hiddenAmount
                     rightMargin: (Config.options.interactions.deadPixelWorkaround.enable) * -1
                 }
-                Behavior on anchors.topMargin {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                }
-                Behavior on anchors.bottomMargin {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                }
+                // No Behavior on the autohide margins: hiddenAmount is already animated
+                // (elementMoveFast) and WrappedFrameVisuals reads that same animated
+                // value for the ring/bar plate. A second Behavior here chases the
+                // moving target every frame, so the bar opened/closed before the
+                // widgets caught up. Binding straight to hiddenAmount gives the
+                // frame and the widgets one shared clock.
                 states: State {
                     name: "bottom"
                     when: root.isBottom

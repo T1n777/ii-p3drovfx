@@ -67,6 +67,56 @@ Item {
             Layout.fillWidth: true
         }
 
+        // ── Dashboard style ───────────────────────────────────────────────
+        ContentSection {
+            Layout.topMargin: sidebarsRoot.sectionGap
+            title: Translation.tr("Dashboard style")
+            icon: "dashboard"
+
+            NoticeBox {
+                Layout.fillWidth: true
+                isFirst: true
+                text: ShellModePolicy.effectiveMode === "connect"
+                    ? Translation.tr("The control center is only available in the Default shell mode. Connect mode keeps the sidebar.")
+                    : Translation.tr("Open the dashboard as the full sidebar, or as a control center: a floating card with the header buttons and quick toggles that drops from the bar next to its dashboard button.")
+            }
+
+            ConfigSwitch {
+                buttonIcon: "dashboard"
+                text: Translation.tr("Enable dashboard")
+                checked: Config.options.sidebar.dashboardEnabled
+                onCheckedChanged: {
+                    if (Config.ready && checked !== Config.options.sidebar.dashboardEnabled)
+                        Config.options.sidebar.dashboardEnabled = checked;
+                }
+
+                StyledToolTip {
+                    text: Translation.tr("Off, the dashboard (sidebar and control center) is never loaded and its keybind and buttons open nothing, saving all the memory it uses. The policies sidebar unloads the same way when none of its tabs is enabled.")
+                }
+            }
+
+            ContentSubsection {
+                visible: Config.options.sidebar.dashboardEnabled
+                title: Translation.tr("Open the dashboard as")
+                icon: "space_dashboard"
+                Layout.fillWidth: true
+
+                ConfigSelectionArray {
+                    currentValue: Config.options.sidebar.dashboardStyle
+                    onSelected: newValue => Config.options.sidebar.dashboardStyle = newValue
+                    options: [{
+                        "displayName": Translation.tr("Sidebar"),
+                        "icon": "right_panel_open",
+                        "value": "sidebar"
+                    }, {
+                        "displayName": Translation.tr("Control center"),
+                        "icon": "toggle_on",
+                        "value": "controlCenter"
+                    }]
+                }
+            }
+        }
+
         // ── Panel cache ───────────────────────────────────────────────────
         ContentSection {
             Layout.topMargin: sidebarsRoot.sectionGap

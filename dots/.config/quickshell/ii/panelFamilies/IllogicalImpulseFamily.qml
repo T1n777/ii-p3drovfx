@@ -63,7 +63,7 @@ import qs.modules.ii.recordingToolbar
 
 Scope {
     property bool barExtraCondition: true
-    readonly property bool usingWrappedFrame: Config.options.appearance.fakeScreenRounding === 3
+    readonly property bool usingWrappedFrame: GlobalStates.barEnabled && Config.options.appearance.fakeScreenRounding === 3
     readonly property bool barBot: BarPlacement.bottom
     readonly property bool barVert: BarPlacement.vertical
 
@@ -80,7 +80,7 @@ Scope {
     }
 
     PanelUrlLoader {
-        extraCondition: !BarPlacement.vertical && barExtraCondition && !GlobalStates.connectModeActive
+        extraCondition: GlobalStates.barEnabled && !BarPlacement.vertical && barExtraCondition && !GlobalStates.connectModeActive
         panelUrl: Qt.resolvedUrl("../modules/ii/bar/Bar.qml")
         priority: 4 // First paint: bar, background, island, dock (see PanelSchedule)
     }
@@ -107,12 +107,6 @@ Scope {
         // itself is built by the loader inside, when somebody asks for it.
         extraCondition: Config.options.notes.enable
         panelUrl: Qt.resolvedUrl("../modules/ii/notes/NotesApp.qml")
-    }
-    PanelUrlLoader {
-        // Same shape as the notes app: the Scope holds the keybind and IPC target, the
-        // window is built only while the clock app is open.
-        extraCondition: Config.options.clockApp?.enable ?? true
-        panelUrl: Qt.resolvedUrl("../modules/ii/clock/ClockApp.qml")
     }
     PanelUrlLoader {
         // Always loaded: its keybinds and IPC switch presets even with the app off; the
@@ -296,15 +290,20 @@ Scope {
         panelUrl: Qt.resolvedUrl("../modules/common/panels/windowSwitcher/WindowSwitcherPeek.qml")
     }
     PanelUrlLoader {
-        extraCondition: !GlobalStates.connectModeActive || GlobalStates.connectSidebarsSeparate
+        extraCondition: GlobalStates.policiesEnabled && (!GlobalStates.connectModeActive || GlobalStates.connectSidebarsSeparate)
         panelUrl: Qt.resolvedUrl("../modules/ii/sidebarPolicies/SidebarPolicies.qml")
     }
     PanelUrlLoader {
-        extraCondition: !GlobalStates.connectModeActive || GlobalStates.connectSidebarsSeparate
+        extraCondition: GlobalStates.dashboardEnabled && (!GlobalStates.connectModeActive || GlobalStates.connectSidebarsSeparate)
         panelUrl: Qt.resolvedUrl("../modules/ii/sidebarDashboard/SidebarDashboard.qml")
     }
+    // The dashboard as a floating card by the bar's dashboard button (Default mode only).
     PanelUrlLoader {
-        extraCondition: BarPlacement.vertical && barExtraCondition && !GlobalStates.connectModeActive
+        extraCondition: GlobalStates.controlCenterActive
+        panelUrl: Qt.resolvedUrl("../modules/ii/sidebarDashboard/ControlCenter.qml")
+    }
+    PanelUrlLoader {
+        extraCondition: GlobalStates.barEnabled && BarPlacement.vertical && barExtraCondition && !GlobalStates.connectModeActive
         panelUrl: Qt.resolvedUrl("../modules/ii/verticalBar/VerticalBar.qml")
         priority: 4
     }
@@ -312,6 +311,7 @@ Scope {
         panelUrl: Qt.resolvedUrl("../modules/ii/wallpaperSelector/WallpaperSelector.qml")
     }
     PanelUrlLoader {
+        extraCondition: GlobalStates.barEnabled && usingWrappedFrame
         panelUrl: Qt.resolvedUrl("../modules/ii/wrappedFrame/WrappedFrame.qml")
     }
     PanelUrlLoader {

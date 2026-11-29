@@ -134,10 +134,12 @@ Item {
                 id: placement
                 Layout.fillWidth: true
 
-                readonly property bool wide: width >= barConfigRoot.wideBreak
+                readonly property bool wide: width >= (barConfigRoot.bar.vertical ? 820 : barConfigRoot.wideBreak)
                 // Position beside the size on a wide page, above it on a narrow one; the
                 // shell mode spans the row under both.
-                readonly property real positionWidth: placement.wide ? Math.round((width - barConfigRoot.gap) * 0.55) : width
+                readonly property real positionWidth: placement.wide
+                    ? Math.round((width - barConfigRoot.gap) * (barConfigRoot.bar.vertical ? 0.44 : 0.55))
+                    : width
                 readonly property real sideX: placement.wide ? placement.positionWidth + barConfigRoot.gap : 0
                 readonly property real sideY: placement.wide ? 0 : positionCard.height + barConfigRoot.gap
                 readonly property real topRowHeight: placement.wide ? Math.max(positionCard.height, dials.height) : placement.sideY + dials.height
@@ -361,11 +363,11 @@ Item {
             }
 
             BarPair {
-                id: pair3
+                id: hideDelayPair
                 Layout.topMargin: 4
                 visible: barConfigRoot.bar.autoHide.enable
                 ConfigSpinBox {
-                    groupHorizontal: pair3.horizontal
+                    groupHorizontal: hideDelayPair.horizontal
                     icon: "timer"
                     text: Translation.tr("Hide delay (ms)")
                     from: 0
@@ -378,7 +380,7 @@ Item {
                     }
                 }
                 ConfigSwitch {
-                    groupHorizontal: pair3.horizontal
+                    groupHorizontal: hideDelayPair.horizontal
                     buttonIcon: "layers"
                     text: Translation.tr("Push windows")
                     checked: barConfigRoot.bar.autoHide.pushWindows ?? true
@@ -645,8 +647,22 @@ Item {
             }
 
             ConfigSwitch {
+                buttonIcon: "web_asset_off"
+                text: Translation.tr("Disable bar")
+                checked: !barConfigRoot.bar.enable
+                onCheckedChanged: {
+                    if (Config.ready && checked === barConfigRoot.bar.enable)
+                        ShellModePolicy.setBarEnabled(!checked);
+                }
+                StyledToolTip {
+                    text: Translation.tr("Completely unload the bar to save RAM. Also disables Wrapped Frame and Dynamic Island in the bar.")
+                }
+            }
+
+            ConfigSwitch {
                 buttonIcon: "desktop_windows"
                 text: Translation.tr("Only show bar on single monitor")
+                enabled: barConfigRoot.bar.enable
                 checked: barConfigRoot.bar.onlyShowOnSingleMonitor
                 onCheckedChanged: {
                     Config.options.bar.onlyShowOnSingleMonitor = checked;
@@ -654,12 +670,12 @@ Item {
                         Config.options.bar.singleMonitorName = Quickshell.screens[0].name;
                 }
                 StyledToolTip {
-                    text: Translation.tr("Display the bar on only one chosen monitor instead of all monitors")
+                    text: Translation.tr("Display the bar on only one chosen monitor instead of all monitors. Rendering the bar on multiple monitors duplicates all widgets and consumes significantly more RAM.")
                 }
             }
 
             MonitorPicker {
-                visible: barConfigRoot.bar.onlyShowOnSingleMonitor
+                visible: barConfigRoot.bar.enable && barConfigRoot.bar.onlyShowOnSingleMonitor
                 Layout.topMargin: 4
                 currentValue: barConfigRoot.bar.singleMonitorName
                 onSelected: newValue => Config.options.bar.singleMonitorName = newValue
