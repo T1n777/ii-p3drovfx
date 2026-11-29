@@ -1,0 +1,2 @@
+module qs.modules.common.quickToggleDialogs.darkMode
+DarkModeDialog 1.0 DarkModeDialog.qml

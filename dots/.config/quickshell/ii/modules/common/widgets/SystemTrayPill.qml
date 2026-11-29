@@ -1,7 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Services.SystemTray
+import Quickshell.Widgets
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 
 /**
  * The system tray pill: a wide button saying how many background apps are alive,
@@ -29,7 +33,20 @@ RippleButton {
 
     signal trayRequested()
 
-    readonly property int trayItemCount: TrayService.allItems.length
+    readonly property var trayItems: TrayService.allItems ?? []
+    readonly property int trayItemCount: pill.trayItems.length
+    // Keep narrow 2x1 / 3x1 tiles readable while letting wide 6x1 pills preview more apps.
+    readonly property int maxVisibleIcons: pill.width >= 360 ? 5 : (pill.width >= 250 ? 3 : 2)
+    readonly property bool hasOverflow: pill.trayItemCount > pill.maxVisibleIcons
+    readonly property int shownIconCount: pill.hasOverflow ? Math.max(1, pill.maxVisibleIcons - 1) : pill.trayItemCount
+    readonly property var visibleTrayItems: pill.trayItems.slice(0, pill.shownIconCount)
+    readonly property int overflowCount: Math.max(0, pill.trayItemCount - pill.shownIconCount)
+    readonly property real iconBadgeSize: Math.max(22, Math.min(Math.round(pill.rowHeight * 0.60), pill.height > 0 ? pill.height - 10 : 34))
+    readonly property real iconOverlap: Math.round(pill.iconBadgeSize * 0.28)
+    // Match the pill's solid tone so stacked circular cutouts never bleed through.
+    readonly property color badgeCutoutColor: pill.down
+        ? ColorUtils.mix(pill.colBackground, Appearance.colors.colOnLayer1, 0.85)
+        : (pill.hovered ? ColorUtils.mix(pill.colBackground, Appearance.colors.colOnLayer1, 0.92) : pill.colBackground)
 
     buttonRadius: Appearance.rounding.full
     buttonRadiusPressed: Appearance.rounding.large
@@ -46,9 +63,9 @@ RippleButton {
         anchors {
             fill: parent
             leftMargin: Math.round(pill.rowHeight * 0.24)
-            rightMargin: Math.round(pill.rowHeight * 0.28)
+            rightMargin: Math.round(pill.rowHeight * 0.22)
         }
-        spacing: Math.round(pill.rowHeight * 0.22)
+        spacing: Math.round(pill.rowHeight * 0.20)
 
         MaterialSymbol {
             Layout.alignment: Qt.AlignVCenter
@@ -73,12 +90,79 @@ RippleButton {
             }
         }
 
-        MaterialSymbol {
+        Row {
+            id: trayStack
             Layout.alignment: Qt.AlignVCenter
             visible: pill.trayItemCount > 0
-            text: "chevron_right"
-            iconSize: Math.round(pill.rowHeight * 0.38)
-            color: Appearance.colors.colSubtext
+            spacing: pill.hovered ? -Math.round(pill.iconOverlap * 0.68) : -pill.iconOverlap
+
+            Behavior on spacing {
+                enabled: !Appearance.reducedMotion
+                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(trayStack)
+            }
+
+            Repeater {
+                model: ScriptModel {
+                    values: pill.visibleTrayItems
+                }
+
+                delegate: Rectangle {
+                    id: iconBadge
+                    required property SystemTrayItem modelData
+                    required property int index
+
+                    width: pill.iconBadgeSize
+                    height: pill.iconBadgeSize
+                    radius: width / 2
+                    z: index + 1
+                    color: Appearance.colors.colLayer2
+                    border.width: 2
+                    border.color: pill.badgeCutoutColor
+                    antialiasing: true
+
+                    readonly property string iconSource: iconBadge.modelData?.icon ?? ""
+                    readonly property real innerSize: Math.round((pill.iconBadgeSize - 4) * 0.64)
+
+                    IconImage {
+                        anchors.centerIn: parent
+                        visible: iconBadge.iconSource.length > 0
+                        width: iconBadge.innerSize
+                        height: iconBadge.innerSize
+                        implicitSize: iconBadge.innerSize
+                        mipmap: true
+                        source: iconBadge.iconSource
+                    }
+
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        visible: iconBadge.iconSource.length === 0
+                        text: "apps"
+                        iconSize: Math.round(iconBadge.innerSize * 0.9)
+                        color: Appearance.colors.colOnLayer2
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: pill.overflowCount > 0
+                width: pill.iconBadgeSize
+                height: pill.iconBadgeSize
+                radius: width / 2
+                z: pill.shownIconCount + 2
+                color: Appearance.colors.colPrimaryContainer
+                border.width: 2
+                border.color: pill.badgeCutoutColor
+                antialiasing: true
+
+                StyledText {
+                    anchors.centerIn: parent
+                    text: `+${pill.overflowCount}`
+                    font.pixelSize: Math.max(10, Math.round(pill.iconBadgeSize * 0.34))
+                    font.family: Appearance.font.family.numbers
+                    font.weight: Font.Bold
+                    color: Appearance.colors.colOnPrimaryContainer
+                }
+            }
         }
     }
 }

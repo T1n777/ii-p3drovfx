@@ -1,7 +1,9 @@
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.ii.contextMenu
+import qs.modules.ii.editMode
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -23,13 +25,22 @@ PopupWindow {
     color: "transparent"
     property real padding: Appearance.sizes.elevationMargin
 
+    // Expressive Material 3 grouped-pill mode used inside Dynamic Island / tablet Active Apps.
+    property bool expressive: false
+    property int expressiveTransformOrigin: Item.TopRight
+    readonly property real expressiveRowHeight: 48
+    readonly property real expressiveGroupGap: 8
+    readonly property real expressiveRowGap: 3
+    readonly property real expressiveMaxHeight: 440
+
     // The ii context menu style (ContextMenus): compact is the card every
     // other menu draws, with 32 px rows; comfortable is this menu as it was.
     // The tablet family keeps its own.
-    readonly property bool dense: ContextMenus.compact && PanelFamily.isIi
-    readonly property bool cascade: ContextMenus.cascade && PanelFamily.isIi
-    readonly property real cardPadding: root.dense ? ContextMenus.compactPadding : 4
-    readonly property real rowRadius: Math.max(Appearance.rounding.verysmall, Appearance.rounding.windowRounding - root.cardPadding)
+    readonly property bool dense: root.expressive ? false : (ContextMenus.compact && PanelFamily.isIi)
+    readonly property bool cascade: root.expressive ? false : (ContextMenus.cascade && PanelFamily.isIi)
+    readonly property real cardPadding: root.expressive ? 10 : (root.dense ? ContextMenus.compactPadding : 4)
+    readonly property real cardRadius: root.expressive ? Appearance.rounding.large : Appearance.rounding.windowRounding
+    readonly property real rowRadius: Math.max(Appearance.rounding.verysmall, root.cardRadius - root.cardPadding)
 
     // The app's entries are one block the user can move or hide; Pin, the
     // separator and their own commands are arranged around it ("tray").
@@ -37,7 +48,7 @@ PopupWindow {
         {
             "id": "pin",
             "shown": root.trayItemId !== undefined && root.trayItemId.length > 0,
-            "symbol": "push_pin",
+            "symbol": TrayService.isPinned(root.pinTarget) ? "keep_off" : "keep",
             "title": TrayService.isPinned(root.pinTarget) ? Translation.tr("Unpin") : Translation.tr("Pin")
         },
         { "id": "appEntries" }
@@ -190,27 +201,32 @@ PopupWindow {
             readonly property real padding: root.cardPadding
             anchors.fill: parent
 
-            color: root.dense ? Appearance.m3colors.m3surfaceContainer : Appearance.colors.colLayer0
-            radius: Appearance.rounding.windowRounding
-            border.width: root.dense ? 0 : 1
-            border.color: Appearance.colors.colLayer0Border
+            color: (root.expressive || root.dense) ? Appearance.m3colors.m3surfaceContainer : Appearance.colors.colLayer0
+            radius: root.cardRadius
+            border.width: root.expressive ? 1 : (root.dense ? 0 : 1)
+            border.color: root.expressive
+                ? ColorUtils.transparentize(Appearance.colors.colOutlineVariant, 0.55)
+                : Appearance.colors.colLayer0Border
             clip: true
 
-            // Compact grows out of the bar edge on the shared menu motion;
-            // comfortable only fades, as it always has.
-            opacity: root.dense ? motion.reveal : (shownOnce ? 1 : 0)
+            // Compact and expressive grow out of the anchor corner on the shared menu
+            // motion; legacy comfortable only fades, as it always has.
+            opacity: (root.expressive || root.dense) ? motion.reveal : (shownOnce ? 1 : 0)
             property bool shownOnce: false
             Component.onCompleted: shownOnce = true
-            scale: root.dense ? motion.scale : 1
-            transformOrigin: BarPlacement.vertical ? (BarPlacement.bottom ? Item.Right : Item.Left)
+            scale: (root.expressive || root.dense) ? motion.scale : 1
+            transformOrigin: root.expressive ? root.expressiveTransformOrigin
+                : BarPlacement.vertical ? (BarPlacement.bottom ? Item.Right : Item.Left)
                 : BarPlacement.bottom ? Item.Bottom : Item.Top
-            implicitWidth: root.dense
+            implicitWidth: root.expressive
+                ? stackView.implicitWidth + popupBackground.padding * 2
+                : root.dense
                 ? Math.max(ContextMenus.compactMinWidth, Math.min(ContextMenus.compactMaxWidth, stackView.implicitWidth + popupBackground.padding * 2))
                 : stackView.implicitWidth + popupBackground.padding * 2
             implicitHeight: stackView.implicitHeight + popupBackground.padding * 2
 
             Behavior on opacity {
-                enabled: !root.dense
+                enabled: !root.dense && !root.expressive
                 animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
             }
             Behavior on implicitHeight {
@@ -334,6 +350,117 @@ PopupWindow {
             menu: submenu.handle
         }
 
+        property int openerRev: 0
+        Connections {
+            target: menuOpener.children
+            function onValuesChanged() {
+                submenu.openerRev++;
+            }
+        }
+
+        FontMetrics {
+            id: expressiveMetrics
+            font.family: Appearance.font.family.main
+            font.pixelSize: Appearance.font.pixelSize.small
+            font.weight: Font.Medium
+        }
+
+        readonly property var expressiveGroups: {
+            void submenu.openerRev;
+            void root.arranged;
+            if (!root.expressive)
+                return [];
+
+            const groups = [];
+            let current = [];
+            let flatIndex = 0;
+
+            function flushGroup() {
+                if (current.length > 0) {
+                    groups.push(current);
+                    current = [];
+                }
+            }
+
+            if (submenu.mode === "stacked") {
+                groups.push([{
+                    kind: "back",
+                    symbol: "chevron_left",
+                    iconSource: "",
+                    title: Translation.tr("Back"),
+                    destructive: false,
+                    flatIndex: flatIndex++
+                }]);
+            }
+
+            const slots = submenu.mode === "root" ? root.arranged.rows : [{ "id": "appEntries" }];
+            const childrenVals = menuOpener?.children?.values ?? [];
+
+            for (let s = 0; s < slots.length; s++) {
+                const slot = slots[s];
+                if (slot.separator === true) {
+                    flushGroup();
+                    continue;
+                }
+                if (slot.id !== "appEntries") {
+                    current.push({
+                        kind: "arranged",
+                        entry: slot,
+                        symbol: slot.symbol ?? "",
+                        iconSource: "",
+                        title: slot.title ?? "",
+                        destructive: false,
+                        flatIndex: flatIndex++
+                    });
+                    // Keep pin/system actions separated cleanly from app entries even if no explicit separator precedes appEntries.
+                    if (s + 1 < slots.length && slots[s + 1].id === "appEntries")
+                        flushGroup();
+                    continue;
+                }
+                for (let i = 0; i < childrenVals.length; i++) {
+                    const entry = childrenVals[i];
+                    if (!entry)
+                        continue;
+                    if (entry.isSeparator) {
+                        flushGroup();
+                        continue;
+                    }
+                    const titleText = entry.text ?? "";
+                    const lowerTitle = titleText.toLowerCase();
+                    const destructive = !entry.hasChildren
+                        && entry.buttonType === QsMenuButtonType.None
+                        && /^(quit|exit|close app|stop|terminate)/.test(lowerTitle);
+                    current.push({
+                        kind: "menuEntry",
+                        menuEntry: entry,
+                        iconSource: entry.icon && entry.icon.length > 0 ? entry.icon : "",
+                        symbol: "",
+                        title: titleText,
+                        destructive: destructive,
+                        flatIndex: flatIndex++
+                    });
+                }
+            }
+            flushGroup();
+            return groups;
+        }
+
+        readonly property real expressiveContentWidth: {
+            if (!root.expressive)
+                return 0;
+            let widest = 0;
+            for (let g = 0; g < submenu.expressiveGroups.length; g++) {
+                const grp = submenu.expressiveGroups[g];
+                for (let r = 0; r < grp.length; r++) {
+                    const row = grp[r];
+                    const title = row.menuEntry ? (row.menuEntry.text ?? "") : (row.title ?? "");
+                    widest = Math.max(widest, expressiveMetrics.advanceWidth(title));
+                }
+            }
+            // Account for EditPanelRow left/right padding, 38px badge, spacing, and trailing check/chevron.
+            return Math.max(256, Math.min(340, Math.ceil(widest) + 128));
+        }
+
         spacing: 0
 
         // Cascade: resting on an entry with children opens it beside the
@@ -353,8 +480,107 @@ PopupWindow {
             }
         }
 
+        StyledFlickable {
+            id: expressiveFlick
+            visible: root.expressive
+            Layout.fillWidth: true
+            Layout.preferredWidth: submenu.expressiveContentWidth
+            Layout.preferredHeight: Math.min(root.expressiveMaxHeight, expressiveGroupsCol.implicitHeight)
+            implicitWidth: submenu.expressiveContentWidth
+            implicitHeight: Math.min(root.expressiveMaxHeight, expressiveGroupsCol.implicitHeight)
+            contentWidth: width
+            contentHeight: expressiveGroupsCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: expressiveGroupsCol
+                width: expressiveFlick.width
+                spacing: root.expressiveGroupGap
+
+                Repeater {
+                    model: root.expressive ? submenu.expressiveGroups : []
+
+                    delegate: Column {
+                        id: groupCol
+                        required property var modelData
+                        width: expressiveGroupsCol.width
+                        spacing: root.expressiveRowGap
+
+                        Repeater {
+                            model: groupCol.modelData
+
+                            delegate: EditPanelRow {
+                                id: editRow
+                                required property var modelData
+                                required property int index
+
+                                readonly property QsMenuEntry liveEntry: modelData.menuEntry ?? null
+                                readonly property bool isRadio: liveEntry && liveEntry.buttonType === QsMenuButtonType.RadioButton
+                                readonly property bool isCheck: liveEntry && liveEntry.buttonType === QsMenuButtonType.CheckBox
+                                readonly property bool isChecked: liveEntry ? (liveEntry.checkState === Qt.Checked) : false
+                                readonly property bool hasSubmenu: liveEntry ? liveEntry.hasChildren : false
+                                readonly property string resolvedIconSource: liveEntry
+                                    ? (liveEntry.icon && liveEntry.icon.length > 0 ? liveEntry.icon : "")
+                                    : (modelData.iconSource ?? "")
+                                readonly property string resolvedSymbol: {
+                                    if (resolvedIconSource !== "")
+                                        return "";
+                                    if (!liveEntry)
+                                        return modelData.symbol ?? "";
+                                    if (isRadio)
+                                        return isChecked ? "radio_button_checked" : "radio_button_unchecked";
+                                    if (isCheck)
+                                        return isChecked ? "check_box" : "check_box_outline_blank";
+                                    if (modelData.destructive)
+                                        return "logout";
+                                    return "";
+                                }
+
+                                width: groupCol.width
+                                height: root.expressiveRowHeight
+                                implicitHeight: root.expressiveRowHeight
+                                dense: false
+                                hostRadius: root.cardRadius
+                                hostPadding: root.cardPadding
+                                first: index === 0
+                                last: index === groupCol.modelData.length - 1
+                                symbol: resolvedSymbol
+                                iconSource: resolvedIconSource
+                                title: liveEntry ? (liveEntry.text ?? "") : (modelData.title ?? "")
+                                selected: isChecked
+                                destructive: modelData.destructive === true
+                                rowEnabled: liveEntry ? liveEntry.enabled : true
+                                trailingKind: hasSubmenu ? "chevron" : (isChecked ? "check" : "none")
+                                staggerIndex: Math.min(modelData.flatIndex ?? -1, 8)
+
+                                onActivated: {
+                                    if (modelData.kind === "back") {
+                                        stackView.pop();
+                                        return;
+                                    }
+                                    if (modelData.kind === "arranged") {
+                                        root.triggerArranged(modelData.entry);
+                                        return;
+                                    }
+                                    if (liveEntry) {
+                                        if (liveEntry.hasChildren) {
+                                            root.openSubmenu(liveEntry, editRow, submenu.level);
+                                            return;
+                                        }
+                                        liveEntry.triggered();
+                                        root.close();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         PlainRow {
-            visible: submenu.mode === "stacked"
+            visible: !root.expressive && submenu.mode === "stacked"
             symbol: "chevron_left"
             label: Translation.tr("Back")
             downAction: () => stackView.pop()
@@ -363,7 +589,7 @@ PopupWindow {
         ContextMenuIconBar {
             Layout.fillWidth: true
             Layout.bottomMargin: 4
-            visible: submenu.mode === "root" && root.arranged.bar.length > 0
+            visible: !root.expressive && submenu.mode === "root" && root.arranged.bar.length > 0
             entries: submenu.mode === "root" ? root.arranged.bar : []
             hostPadding: root.cardPadding
             onActivated: (entry, button) => root.triggerArranged(entry)
@@ -372,7 +598,7 @@ PopupWindow {
         Repeater {
             // Root: the arranged rows, the app's block among them. Other
             // levels: only the block.
-            model: submenu.mode === "root" ? root.arranged.rows : [{ "id": "appEntries" }]
+            model: root.expressive ? [] : (submenu.mode === "root" ? root.arranged.rows : [{ "id": "appEntries" }])
             delegate: ColumnLayout {
                 id: slot
                 required property var modelData

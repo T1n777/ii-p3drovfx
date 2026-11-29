@@ -72,8 +72,14 @@ WindowDialog {
                 id: entryArea
                 anchors.fill: parent
                 hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
-                onClicked: {
+                onClicked: event => {
+                    if (event.button === Qt.RightButton) {
+                        if (entry.modelData?.hasMenu)
+                            entryMenu.toggle();
+                        return;
+                    }
                     entry.modelData?.activate();
                     root.itemActivated();
                 }
@@ -105,6 +111,7 @@ WindowDialog {
                 }
 
                 TabletTouchButton {
+                    id: moreBtn
                     Layout.alignment: Qt.AlignVCenter
                     visible: entry.modelData?.hasMenu ?? false
                     diameter: Math.round(root.rowHeight * 0.68)
@@ -142,6 +149,7 @@ WindowDialog {
 
                 sourceComponent: SysTrayMenu {
                     id: menuWindow
+                    expressive: true
                     trayItemMenuHandle: entry.modelData ? entry.modelData.menu : null
                     trayItem: entry.modelData
                     trayItemId: entry.modelData ? (entry.modelData.id || "") : ""
@@ -150,11 +158,12 @@ WindowDialog {
                         const hostWindow = entry.QsWindow?.window ?? null;
                         if (!hostWindow)
                             return;
-                        const pos = entry.mapToItem(null, 0, 0);
+                        const btnPos = moreBtn.mapToItem(null, 0, 0);
                         menuWindow.anchor.window = hostWindow;
-                        menuWindow.anchor.rect = Qt.rect(pos.x, pos.y + entry.height, entry.width, 1);
-                        menuWindow.anchor.edges = Edges.Bottom | Edges.Left;
-                        menuWindow.anchor.gravity = Edges.Bottom | Edges.Right;
+                        menuWindow.anchor.rect = Qt.rect(btnPos.x, btnPos.y + moreBtn.height + 6, moreBtn.width, 1);
+                        menuWindow.anchor.edges = Edges.Bottom | Edges.Right;
+                        menuWindow.anchor.gravity = Edges.Bottom | Edges.Left;
+                        menuWindow.anchor.adjustment = PopupAdjustment.Flip | PopupAdjustment.Slide;
                         menuWindow.open();
                     }
 
