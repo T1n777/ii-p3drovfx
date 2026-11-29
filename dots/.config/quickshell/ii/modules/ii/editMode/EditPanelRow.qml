@@ -118,7 +118,17 @@ EditDragArea {
     property real hostRadius: Appearance.rounding.verylarge
     property real hostPadding: 14
     property color idleColor: Appearance.colors.colSurfaceContainerHigh
+    property color pressedColor: Appearance.colors.colSurfaceContainerHighestActive
+    property color highlightColor: "transparent"
     property color badgeColor: Appearance.colors.colSurfaceContainerHighest
+    property color badgeHoverColor: badgeColor
+    property color badgePressedColor: badgeHoverColor
+    property color badgeBorderColor: "transparent"
+    property color badgeHoverBorderColor: badgeBorderColor
+    property color badgeIconColor: Appearance.colors.colOnSurface
+    property color badgeHoverIconColor: badgeIconColor
+    property color badgePressedIconColor: badgeHoverIconColor
+    property real badgeBorderWidth: 0
     readonly property real rEnd: Math.max(Appearance.rounding.verysmall, root.hostRadius - root.hostPadding)
     // The seam between neighbours, as a fraction of the end rather than a
     // token: at a small end radius a fixed `verysmall` seam is nearly the same
@@ -155,8 +165,9 @@ EditDragArea {
             ? (root.pressed ? Appearance.colors.colPrimaryContainerActive
                 : root._lit ? Appearance.colors.colPrimaryContainerHover
                 : Appearance.colors.colPrimaryContainer)
-            : (root.pressed ? Appearance.colors.colSurfaceContainerHighestActive
-                : root.idleColor)
+            : root.highlightColor !== "transparent" && root._lit
+            ? (root.pressed ? root.pressedColor : root.highlightColor)
+            : (root.pressed ? root.pressedColor : root.idleColor)
 
         Behavior on color {
             enabled: !Appearance.reducedMotion
@@ -222,10 +233,23 @@ EditDragArea {
             radius: root.switchOn ? root.iconBoxActiveRadius : width / 2
             color: root.dense ? "transparent"
                 : root.selected
-                ? Qt.alpha(Appearance.colors.colOnPrimary, 0.2)
+                ? Qt.alpha(Appearance.colors.colOnPrimary, 0.22)
                 : root.switchOn
                     ? Appearance.colors.colPrimary
+                    : root.pressed ? root.badgePressedColor
+                    : root._lit ? root.badgeHoverColor
                     : root.badgeColor
+            border.width: root.dense ? 0 : root.badgeBorderWidth
+            border.color: root.dense ? "transparent"
+                : root.selected ? Qt.alpha(Appearance.colors.colOnPrimary, 0.42)
+                : root.switchOn ? Appearance.colors.colPrimary
+                : (root._lit || root.pressed) ? root.badgeHoverBorderColor
+                : root.badgeBorderColor
+
+            Behavior on border.color {
+                enabled: !Appearance.reducedMotion
+                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+            }
 
             Behavior on color {
                 enabled: !Appearance.reducedMotion
@@ -245,6 +269,9 @@ EditDragArea {
                 fill: (root.trailingKind === "switch" && root.switchChecked) ? 1 : 0
                 color: root.switchOn ? (root.dense ? Appearance.colors.colPrimary : Appearance.colors.colOnPrimary)
                     : root.dense && !root.selected && !root.destructive ? Appearance.colors.colOnSurfaceVariant
+                    : !root.selected && !root.destructive && root.pressed ? root.badgePressedIconColor
+                    : !root.selected && !root.destructive && root._lit ? root.badgeHoverIconColor
+                    : !root.selected && !root.destructive && root.badgeBorderWidth > 0 ? root.badgeIconColor
                     : root.colOn
 
                 // A glyph that changes under a settled row (a copy turning

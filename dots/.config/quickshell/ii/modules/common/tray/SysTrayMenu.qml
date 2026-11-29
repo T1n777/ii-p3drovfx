@@ -39,12 +39,23 @@ PopupWindow {
         : (Config.options?.bar?.expressiveColors ?? false)
             ? barThemes.getTheme(Config.options.bar.expressiveColorTheme).barBackground
             : Appearance.colors.colLayer0Base
+    // Match Dynamic Island quick-toggle / highlight / click surface roles with defined icon borders.
     readonly property color expressiveRowColor: root.amoledMode
-        ? Appearance.colors.colLayer1
+        ? ColorUtils.mix(Appearance.colors.colLayer2, Appearance.m3colors.m3surfaceContainer, 0.65)
         : Appearance.colors.colLayer2
-    readonly property color expressiveBadgeColor: root.amoledMode
-        ? Appearance.colors.colLayer2
-        : Appearance.colors.colSurfaceContainerHighest
+    readonly property color expressiveRowHighlightColor: ColorUtils.mix(Appearance.colors.colLayer2Hover, Appearance.colors.colPrimaryContainer, 0.68)
+    readonly property color expressiveRowPressedColor: Appearance.colors.colPrimaryContainerActive
+    readonly property color expressiveBadgeColor: ColorUtils.mix(
+        root.amoledMode ? Appearance.colors.colLayer3 : Appearance.colors.colSurfaceContainerHighest,
+        Appearance.colors.colOnSurface,
+        0.86)
+    readonly property color expressiveBadgeHoverColor: Appearance.colors.colPrimaryContainer
+    readonly property color expressiveBadgePressedColor: Appearance.colors.colPrimary
+    readonly property color expressiveBadgeBorderColor: ColorUtils.transparentize(Appearance.colors.colOutline, 0.35)
+    readonly property color expressiveBadgeHoverBorderColor: Appearance.colors.colPrimary
+    readonly property color expressiveBadgeIconColor: Appearance.colors.colOnSurface
+    readonly property color expressiveBadgeHoverIconColor: Appearance.colors.colOnPrimaryContainer
+    readonly property color expressiveBadgePressedIconColor: Appearance.colors.colOnPrimary
 
     BarThemes {
         id: barThemes
@@ -224,7 +235,7 @@ PopupWindow {
             radius: root.cardRadius
             border.width: root.expressive ? 1 : (root.dense ? 0 : 1)
             border.color: root.expressive
-                ? ColorUtils.transparentize(Appearance.colors.colOutlineVariant, root.amoledMode ? 0.35 : 0.55)
+                ? ColorUtils.transparentize(ColorUtils.mix(Appearance.colors.colOutline, Appearance.colors.colPrimary, 0.72), root.amoledMode ? 0.28 : 0.45)
                 : Appearance.colors.colLayer0Border
             clip: true
 
@@ -563,7 +574,17 @@ PopupWindow {
                                 hostRadius: root.cardRadius
                                 hostPadding: root.cardPadding
                                 idleColor: root.expressiveRowColor
+                                highlightColor: root.expressiveRowHighlightColor
+                                pressedColor: root.expressiveRowPressedColor
                                 badgeColor: root.expressiveBadgeColor
+                                badgeHoverColor: root.expressiveBadgeHoverColor
+                                badgePressedColor: root.expressiveBadgePressedColor
+                                badgeBorderColor: root.expressiveBadgeBorderColor
+                                badgeHoverBorderColor: root.expressiveBadgeHoverBorderColor
+                                badgeBorderWidth: 1
+                                badgeIconColor: root.expressiveBadgeIconColor
+                                badgeHoverIconColor: root.expressiveBadgeHoverIconColor
+                                badgePressedIconColor: root.expressiveBadgePressedIconColor
                                 first: index === 0
                                 last: index === groupCol.modelData.length - 1
                                 symbol: resolvedSymbol

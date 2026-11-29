@@ -45,15 +45,15 @@ RippleButton {
     readonly property real iconOverlap: Math.round(pill.iconBadgeSize * 0.28)
     // Match the pill's solid tone so stacked circular cutouts never bleed through.
     readonly property color badgeCutoutColor: pill.down
-        ? ColorUtils.mix(pill.colBackground, Appearance.colors.colOnLayer1, 0.85)
-        : (pill.hovered ? ColorUtils.mix(pill.colBackground, Appearance.colors.colOnLayer1, 0.92) : pill.colBackground)
+        ? ColorUtils.mix(pill.colBackground, Appearance.colors.colPrimaryContainer, 0.55)
+        : (pill.hovered ? ColorUtils.mix(pill.colBackground, Appearance.colors.colPrimaryContainer, 0.75) : pill.colBackground)
 
     buttonRadius: Appearance.rounding.full
     buttonRadiusPressed: Appearance.rounding.large
-    colBackground: Appearance.colors.colLayer1
-    colBackgroundHover: Appearance.colors.colLayer1Hover
-    colBackgroundActive: Appearance.colors.colLayer1Active
-    colRipple: Appearance.colors.colLayer1Active
+    colBackground: Appearance.colors.colLayer2
+    colBackgroundHover: ColorUtils.mix(Appearance.colors.colLayer2Hover, Appearance.colors.colPrimaryContainer, 0.72)
+    colBackgroundActive: Appearance.colors.colPrimaryContainerActive
+    colRipple: Appearance.colors.colPrimaryContainerActive
 
     enabled: pill.interactionEnabled && pill.trayItemCount > 0
     opacity: pill.trayItemCount > 0 ? 1.0 : 0.6
@@ -115,13 +115,33 @@ RippleButton {
                     height: pill.iconBadgeSize
                     radius: width / 2
                     z: index + 1
-                    color: Appearance.colors.colLayer2
+                    color: pill.down
+                        ? Appearance.colors.colPrimary
+                        : (pill.hovered ? Appearance.colors.colPrimaryContainer : ColorUtils.mix(Appearance.colors.colLayer3, Appearance.colors.colOnSurface, 0.88))
                     border.width: 2
                     border.color: pill.badgeCutoutColor
                     antialiasing: true
 
+                    Behavior on color {
+                        enabled: !Appearance.reducedMotion
+                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(iconBadge)
+                    }
+
                     readonly property string iconSource: iconBadge.modelData?.icon ?? ""
-                    readonly property real innerSize: Math.round((pill.iconBadgeSize - 4) * 0.64)
+                    readonly property real innerSize: Math.round((pill.iconBadgeSize - 6) * 0.64)
+
+                    // Inner crisp ring so overlapping circles have defined borders on AMOLED & dark surfaces.
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: width / 2
+                        color: "transparent"
+                        border.width: 1
+                        border.color: pill.down
+                            ? Appearance.colors.colPrimary
+                            : (pill.hovered ? Appearance.colors.colPrimary : ColorUtils.transparentize(Appearance.colors.colOutline, 0.30))
+                        antialiasing: true
+                    }
 
                     IconImage {
                         anchors.centerIn: parent
@@ -138,7 +158,7 @@ RippleButton {
                         visible: iconBadge.iconSource.length === 0
                         text: "apps"
                         iconSize: Math.round(iconBadge.innerSize * 0.9)
-                        color: Appearance.colors.colOnLayer2
+                        color: pill.down ? Appearance.colors.colOnPrimary : (pill.hovered ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnLayer2)
                     }
                 }
             }
