@@ -117,7 +117,7 @@ RippleButton {
                     z: index + 1
                     color: pill.down
                         ? Appearance.colors.colPrimary
-                        : (pill.hovered ? Appearance.colors.colPrimaryContainer : ColorUtils.mix(Appearance.colors.colLayer3, Appearance.colors.colOnSurface, 0.88))
+                        : (pill.hovered ? Appearance.colors.colPrimaryContainer : Appearance.colors.colSurfaceContainerHighest)
                     border.width: pill.trayItemCount > 1 ? 2 : 0
                     border.color: pill.badgeCutoutColor
                     antialiasing: true

@@ -39,16 +39,13 @@ PopupWindow {
         : (Config.options?.bar?.expressiveColors ?? false)
             ? barThemes.getTheme(Config.options.bar.expressiveColorTheme).barBackground
             : Appearance.colors.colLayer0Base
-    // Match Dynamic Island quick-toggle / highlight / click surface roles.
+    // Match Dynamic Island dark popup button rows (e.g. BluetoothDialog) + highlight/click colors.
     readonly property color expressiveRowColor: root.amoledMode
-        ? ColorUtils.mix(Appearance.colors.colLayer2, Appearance.m3colors.m3surfaceContainer, 0.65)
-        : Appearance.colors.colLayer2
+        ? ColorUtils.applyAlpha(Appearance.colors.colSurfaceContainerHighest, Math.min(Appearance.colors.colSurfaceContainerHighest.a, 0.16))
+        : Appearance.colors.colSurfaceContainerHighest
     readonly property color expressiveRowHighlightColor: ColorUtils.mix(Appearance.colors.colLayer2Hover, Appearance.colors.colPrimaryContainer, 0.68)
     readonly property color expressiveRowPressedColor: Appearance.colors.colPrimaryContainerActive
-    readonly property color expressiveBadgeColor: ColorUtils.mix(
-        root.amoledMode ? Appearance.colors.colLayer3 : Appearance.colors.colSurfaceContainerHighest,
-        Appearance.colors.colOnSurface,
-        0.86)
+    readonly property color expressiveBadgeColor: ColorUtils.transparentize(Appearance.colors.colPrimaryContainer, 1.0)
     readonly property color expressiveBadgeHoverColor: Appearance.colors.colPrimaryContainer
     readonly property color expressiveBadgePressedColor: Appearance.colors.colPrimary
     readonly property color expressiveBadgeHoverIconColor: Appearance.colors.colOnPrimaryContainer
