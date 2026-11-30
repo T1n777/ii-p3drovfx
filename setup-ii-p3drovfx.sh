@@ -202,20 +202,13 @@ BASE_INSTALLER_URL="${PRESET_URLS[end4]}"
 BASE_INSTALLER_BRANCH="${PRESET_BRANCHES[end4]}"
 
 # Files carried across a replace, relative to the Quickshell config dir.
+# Keep only local secrets, generated state, user override manifest, and locally
+# built helper binaries/stamps here — never tracked source QML/scripts.
 PROTECTED_PATTERNS=(
     ".env"
     "*.env"
     ".protected"
     "user/generated/*.json"
-    "modules/common/widgets/NotificationAppIcon.qml"
-    "services/ShellUpdates.qml"
-    "services/CpuModeService.qml"
-    "services/SportsTrackerService.qml"
-    "scripts/sports/*"
-    "modules/ii/sidebarPolicies/sports/*"
-    "modules/ii/bar/widgets/agy/*"
-    "modules/ii/bar/widgets/network/*"
-    "modules/ii/bar/popups/network/*"
     "scripts/hyprland/workspace_arranger"
     "scripts/hyprland/workspace_profile_manager"
     "scripts/osk/osk_autoshow"
@@ -224,7 +217,6 @@ PROTECTED_PATTERNS=(
     "scripts/tray/sni_watcher"
     "scripts/health/health_watch"
     "scripts/iiLink/ii_link"
-    "scripts/tests/test_fn_keys_and_touchpad_contract.py"
     # What each of those was built from. Carried for the same reason the binaries
     # are: without it every helper reads as "never verified" after every update,
     # and a warning that fires every time is one nobody reads.
