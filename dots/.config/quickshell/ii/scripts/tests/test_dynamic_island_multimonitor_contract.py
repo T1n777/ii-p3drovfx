@@ -54,6 +54,19 @@ class DynamicIslandMultiMonitorContractTests(unittest.TestCase):
         self.assertIn("if (root.screenOverride)\n            return root.screenOverride;", NOTCH_ISLAND)
         self.assertIn("IslandGeometry.setCenterWidth(win.screen ? win.screen.name : \"\",", NOTCH_ISLAND)
 
+    def test_session_menu_scopes_source_and_focus_grab_to_active_monitor(self):
+        states = (ROOT / "GlobalStates.qml").read_text(encoding="utf-8")
+        session_source = (ROOT / "modules/ii/dynamicIsland/core/sources/SessionSource.qml").read_text(encoding="utf-8")
+        island_sources = (ROOT / "modules/ii/dynamicIsland/core/sources/IslandSources.qml").read_text(encoding="utf-8")
+        toolbar = (ROOT / "modules/common/quickToggles/androidStyle/AndroidDashboardToolbarToggle.qml").read_text(encoding="utf-8")
+
+        self.assertIn("property string activeSessionMonitor: \"\"", states)
+        self.assertIn("function openSession(monitorName = \"\")", states)
+        self.assertIn("GlobalStates.activeSessionMonitor", session_source)
+        self.assertIn("monitorName: sources.monitorName", island_sources)
+        self.assertIn("(root.sessionActive && win.isSessionMonitor)", NOTCH_ISLAND)
+        self.assertIn("root.openSessionMenu()", toolbar)
+
 
 if __name__ == "__main__":
     unittest.main()

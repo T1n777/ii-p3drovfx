@@ -598,6 +598,7 @@ Scope {
             if (GlobalStates.sessionOpen) {
                 root.preferClockFace = false;
                 root.expandSuppressed = false;
+                root.dismissDashboard();
             }
         }
         function onWallpaperSelectorOpenChanged() {
@@ -2339,16 +2340,18 @@ Scope {
         // editing: it pins the island against the pointer leaving, not against a click.
         // The wallpaper browser needs it too: the surface is only OnDemand, so
         // without the grab it had no keyboard until it was clicked.
-        readonly property bool isSearchMonitor: GlobalStates.activeSearchMonitor === ""
-            || (win.screen && win.screen.name === GlobalStates.activeSearchMonitor)
-            || (root.targetScreen && root.targetScreen.name === GlobalStates.activeSearchMonitor)
+        function matchesActiveMonitor(activeName: string): bool {
+            return activeName === ""
+                || (win.screen && win.screen.name === activeName)
+                || (root.targetScreen && root.targetScreen.name === activeName);
+        }
 
-        readonly property bool isWallpaperMonitor: GlobalStates.activeWallpaperMonitor === ""
-            || (win.screen && win.screen.name === GlobalStates.activeWallpaperMonitor)
-            || (root.targetScreen && root.targetScreen.name === GlobalStates.activeWallpaperMonitor)
+        readonly property bool isSearchMonitor: win.matchesActiveMonitor(GlobalStates.activeSearchMonitor)
+        readonly property bool isWallpaperMonitor: win.matchesActiveMonitor(GlobalStates.activeWallpaperMonitor)
+        readonly property bool isSessionMonitor: win.matchesActiveMonitor(GlobalStates.activeSessionMonitor)
 
         readonly property bool grabWanted: (root.searchActive && win.isSearchMonitor)
-            || root.sessionActive
+            || (root.sessionActive && win.isSessionMonitor)
             || (root.wallpaperActive && win.isWallpaperMonitor)
             || (root.dashboardActive && !notchContent.dashboardGridEditing)
             || (root.askpassActive && root.askpassFocused)
@@ -2417,8 +2420,13 @@ Scope {
                 // nothing more: the prompt stays until it is answered.
                 if (root.askpassActive)
                     root.askpassFocused = false;
-                if (root.sessionActive)
+                if (root.sessionActive && win.isSessionMonitor) {
+                    if (Date.now() - GlobalStates.lastOverviewToggleTime < 250) {
+                        win.rearmGrab();
+                        return;
+                    }
                     GlobalStates.sessionOpen = false;
+                }
                 if (root.searchActive) {
                     if (Quickshell.screens.length > 1) {
                         win.grabClearedAt = Date.now();

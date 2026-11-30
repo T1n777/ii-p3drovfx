@@ -1839,6 +1839,7 @@ Singleton {
     }
     property string activeSearchMonitor: ""
     property string activeWallpaperMonitor: ""
+    property string activeSessionMonitor: ""
     // The monitor the overview opened on, held while it is open and through its
     // close. The zoom, the window captures and the Real Gnome picker belong to
     // it, not to whichever monitor the pointer is over: following Hyprland's
@@ -3383,7 +3384,20 @@ Singleton {
             root.activeWallpaperMonitor = "";
         }
     }
-    onSessionOpenChanged: if (root.sessionOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
+    function openSession(monitorName = "") {
+        root.activeSessionMonitor = monitorName || Hyprland.focusedMonitor?.name || "";
+        root.sessionOpen = true;
+    }
+    onSessionOpenChanged: {
+        if (root.sessionOpen) {
+            root.superReleaseMightTrigger = false;
+            root.lastOverviewToggleTime = Date.now();
+            if (root.activeSessionMonitor === "")
+                root.activeSessionMonitor = Hyprland.focusedMonitor?.name || "";
+        } else {
+            root.activeSessionMonitor = "";
+        }
+    }
     onSettingsOpenChanged: if (root.settingsOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
     onNotesAppOpenChanged: if (root.notesAppOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }
     onClockAppOpenChanged: if (root.clockAppOpen) { root.superReleaseMightTrigger = false; root.lastOverviewToggleTime = Date.now(); }

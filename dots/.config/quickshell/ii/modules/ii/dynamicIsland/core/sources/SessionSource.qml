@@ -14,6 +14,9 @@ import qs
 ContinuousSource {
     id: source
 
+    property string monitorName: ""
     activityId: "session"
-    condition: GlobalStates.islandOwnsSession && GlobalStates.sessionOpen
+    condition: GlobalStates.islandOwnsSession
+        && GlobalStates.sessionOpen
+        && (GlobalStates.activeSessionMonitor === "" || monitorName === "" || monitorName === GlobalStates.activeSessionMonitor)
 }

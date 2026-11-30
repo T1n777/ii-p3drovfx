@@ -77,6 +77,10 @@ Item {
         return QuickToggleMetrics.scaled(root.baseCellHeight, value);
     }
 
+    function openSessionMenu() {
+        GlobalStates.openSession(root.Window.window?.screen?.name ?? "");
+    }
+
     readonly property bool isVertical: root.effectiveSizeW === 1 && root.effectiveSizeH > 1
     readonly property bool isGrid: root.effectiveSizeW > 1 && root.effectiveSizeH > 1
     readonly property bool isHorizontal: !isVertical && !isGrid
@@ -151,7 +155,7 @@ Item {
         ToolbarActionLinear {
             symbol: "power_settings_new"
             tooltip: Translation.tr("Session")
-            onClicked: GlobalStates.sessionOpen = true
+            onClicked: root.openSessionMenu()
         }
     }
 
@@ -189,7 +193,7 @@ Item {
         ToolbarActionLinear {
             symbol: "power_settings_new"
             tooltip: Translation.tr("Session")
-            onClicked: GlobalStates.sessionOpen = true
+            onClicked: root.openSessionMenu()
         }
     }
 
@@ -230,7 +234,7 @@ Item {
         ToolbarActionGrid {
             symbol: "power_settings_new"
             tooltip: Translation.tr("Session")
-            onClicked: GlobalStates.sessionOpen = true
+            onClicked: root.openSessionMenu()
         }
     }
 

@@ -35,7 +35,9 @@ Item {
     readonly property WallpaperSource wallpaper: WallpaperSource {
         monitorName: sources.monitorName
     }
-    readonly property SessionSource session: SessionSource {}
+    readonly property SessionSource session: SessionSource {
+        monitorName: sources.monitorName
+    }
     readonly property ColorPickerSource colorPicker: ColorPickerSource {}
     readonly property DisplayModesSource displayModes: DisplayModesSource {}
     readonly property NotificationSource notification: NotificationSource {}
