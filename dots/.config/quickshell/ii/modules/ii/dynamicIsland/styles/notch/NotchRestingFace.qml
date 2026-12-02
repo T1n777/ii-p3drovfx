@@ -392,7 +392,8 @@ Item {
              * plays; the island adds no work beyond drawing five bars. Nothing is read
              * while the widget is not on show, and paused music rests as dots.
              */
-            readonly property var points: vizSlot.present && (MprisController.activePlayer?.isPlaying ?? false)
+            readonly property var points: vizSlot.present && visualizer.visible
+                && (MprisController.activePlayer?.isPlaying ?? false)
                 ? CavaService.visualizerPoints : []
 
             Repeater {

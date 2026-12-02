@@ -857,10 +857,32 @@ Item {
              * the island sized itself to the search field first and jumped again when
              * the grid arrived a few frames later.
              */
-            active: content.overviewBuilt
+            active: content.overviewBuilt && content.overviewPanelWindow !== null
             visible: (content.overviewVisible || content.overviewFade > 0.01) && opacity > 0.01
             opacity: content.overviewFade
-            source: active ? Quickshell.shellPath("modules/ii/overview/OverviewWidget.qml") : ""
+
+            function syncOverviewSource() {
+                if (!overviewLoader.active) {
+                    overviewLoader.setSource("");
+                    return;
+                }
+                if (overviewLoader.status === Loader.Loading || overviewLoader.item !== null)
+                    return;
+                // OverviewWidget declares `required property var panelWindow`, so it must
+                // receive initial properties via setSource() before component completion.
+                overviewLoader.setSource(Quickshell.shellPath("modules/ii/overview/OverviewWidget.qml"), {
+                    hosted: true,
+                    panelWindow: content.overviewPanelWindow,
+                    monitorIndex: content.overviewMonitorIndex,
+                    gridRows: content.overviewRows,
+                    gridColumns: content.overviewColumns,
+                    fixedScale: content.overviewScale,
+                    suppressEntrance: false
+                });
+            }
+
+            onActiveChanged: overviewLoader.syncOverviewSource()
+            Component.onCompleted: overviewLoader.syncOverviewSource()
 
             transform: [
                 Translate {

@@ -2526,6 +2526,10 @@ Scope {
 
         Item {
             id: container
+            // Stop SceneGraph updates once slid completely offscreen (fullscreen hide / autohide),
+            // so idle animations and 30 Hz resting visualizers do not repaint an invisible surface.
+            visible: (!root.hidden || container.y + container.height > 0.5)
+                && container.height > 0.5 && container.width > 0.5
 
             Keys.onPressed: event => {
                 root.handleDashboardTypeToSearch(event);
@@ -2922,8 +2926,12 @@ Scope {
                     ? barThemes.getTheme(Config.options.bar.expressiveColorTheme).barBackground
                     : Appearance.colors.colLayer0
 
-                layer.enabled: (Config.options.bar.floatingNotch.dropShadow ?? false) && !root.hidden
-                    && root.oledFade > 0
+                // Skip allocating/blurring giant offscreen MultiEffect shadow FBOs on
+                // large faces (dashboard, search, wallpaper, session, window switcher).
+                layer.enabled: (Config.options.bar.floatingNotch.dropShadow ?? false)
+                    && !root.hidden && root.oledFade > 0
+                    && !container.largeFace && !root.windowSwitcherActive
+                    && notchContent.dashboardReveal <= 0.001
                 layer.smooth: true
                 layer.effect: MultiEffect {
                     shadowEnabled: true
