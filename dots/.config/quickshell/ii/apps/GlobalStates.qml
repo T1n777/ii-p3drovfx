@@ -24,7 +24,8 @@ Singleton {
     property string timetableRequestedDate: ""
     property int timetableNavigationRequest: 0
     property bool osdVolumeOpen: false
-    property bool overlayOpen: false
+    // Standalone app windows are always an active interactive surface, so StyledToolTip works on buttons.
+    property bool overlayOpen: true
     property bool overviewOpen: false
     property bool policiesPanelOpen: false
     property bool dashboardPanelOpen: false
@@ -33,6 +34,7 @@ Singleton {
     property bool sessionOpen: false
     property bool settingsOpen: false
     property bool usageOpen: false
+    property bool vitalsAppOpen: false
     property bool wallpaperSelectorOpen: false
     property bool desktopMenuOpen: false
     property bool screenLocked: false

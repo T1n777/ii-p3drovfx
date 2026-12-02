@@ -73,6 +73,19 @@ recolor_icons_in_background() {
     fi
 }
 
+render_filemanager_branding_in_background() {
+    local fm_script="$HOME/.config/quickshell/ii/scripts/filemanager/render_branding.py"
+    local gal_script="$HOME/.config/quickshell/ii/scripts/gallery/render_icon.py"
+    for script in "$fm_script" "$gal_script"; do
+        [[ -f "$script" ]] || continue
+        if command -v setsid >/dev/null 2>&1; then
+            setsid -f python3 "$script" >/dev/null 2>&1 </dev/null
+        else
+            nohup python3 "$script" >/dev/null 2>&1 </dev/null &
+        fi
+    done
+}
+
 handle_kde_material_you_colors() {
     # Check if Qt app theming is enabled in config
     if [ -f "$SHELL_CONFIG_FILE" ]; then
@@ -890,6 +903,7 @@ done"
         rm -f "$STATE_DIR/matugen_error_notified"
         apply_color_overrides_flat "$mode_flag"
         echo "[switchwall.sh] Applied theme: $type_flag"
+        if [[ -z "$colors_only_flag" ]]; then render_filemanager_branding_in_background; fi
         if [[ -z "$colors_only_flag" && "$(jq -r '.appearance.icons.enableThemed' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "true" ]]; then recolor_icons_in_background; fi
         "$SCRIPT_DIR"/applycolor.sh
     else
@@ -931,6 +945,7 @@ done"
             # The boost rewrites the surfaces; a picked surface still wins.
             apply_color_overrides_flat "$mode_flag"
         fi
+        if [[ -z "$colors_only_flag" ]]; then render_filemanager_branding_in_background; fi
         if [[ -z "$colors_only_flag" && "$(jq -r '.appearance.icons.enableThemed' "$SHELL_CONFIG_FILE" 2>/dev/null)" == "true" ]]; then recolor_icons_in_background; fi
         source "$(eval echo $ILLOGICAL_IMPULSE_VIRTUAL_ENV)/bin/activate"
         preview_args=()

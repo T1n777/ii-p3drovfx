@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import qs
 import qs.modules.common
+import qs.modules.common.functions
 
 // Compatibility-first facade. Touch gestures keep their public API while the
 // Search consumes this shell-wide registry as its single action source.
@@ -14,6 +15,8 @@ Singleton {
         const extras = {
             usage: ["app usage", "usage", "uso", "stats", "statistics", "screen time", "tempo de tela", "daily limits",
                 "app limits", "limites", "battery usage", "battery history", "bateria", "energy", "digital wellbeing"],
+            vitals: ["ii vitals", "vitals", "health", "saude", "saúde", "steps", "passos", "sleep", "sono", "heart rate",
+                "frequencia cardiaca", "frequência cardíaca", "workouts", "treinos", "samsung health", "health connect"],
             modes: ["modes and routines", "modes & routines", "modes", "modos", "routines", "rotinas", "automation",
                 "automacao", "automação", "focus mode", "work mode", "do not disturb"],
             colorPicker: ["color picker", "cor", "hex"], wallpaperSelector: ["wallpaper", "papel de parede"],
@@ -41,12 +44,37 @@ Singleton {
         { id: "easyEffects", name: "EasyEffects", icon: "graphic_eq", category: "shell", searchable: true, enabled: () => Config.options.easyEffects?.appEnable ?? true },
         { id: "email", name: "Email", icon: "mail", category: "shell", searchable: true, enabled: () => Config.options.emailApp?.enable ?? true },
         { id: "calendar", name: "Calendar", icon: "calendar_month", category: "shell", searchable: true, enabled: () => Config.options.calendarApp?.enable ?? true },
-        { id: "gallery", name: "Gallery", icon: "photo_library", category: "shell", searchable: true, enabled: () => Config.options.galleryApp?.enable ?? true },
-        { id: "filemanager", name: "File Manager", icon: "folder_open", category: "shell", searchable: true, enabled: () => Config.options.fileManagerApp?.enable ?? true }
+        {
+            id: "gallery",
+            name: "Gallery",
+            icon: "photo_library",
+            customLogo: `file://${FileUtils.trimFileProtocol(Directories.state)}/user/generated/apps/ii-gallery.png`,
+            customLogoFallback: `file://${Quickshell.shellPath("assets/icons/ii-gallery.svg")}`,
+            customMonoLogo: `file://${FileUtils.trimFileProtocol(Directories.state)}/user/generated/apps/ii-gallery-mono.png`,
+            customMonoLogoFallback: `file://${Quickshell.shellPath("assets/icons/ii-gallery-symbolic.svg")}`,
+            customIiPackLogo: `file://${FileUtils.trimFileProtocol(Directories.state)}/user/generated/apps/ii-gallery-iipack.png`,
+            category: "shell",
+            searchable: true,
+            enabled: () => Config.options.galleryApp?.enable ?? true
+        },
+        {
+            id: "filemanager",
+            name: "File Manager",
+            icon: "folder_open",
+            customLogo: `file://${FileUtils.trimFileProtocol(Directories.state)}/user/generated/apps/ii-filemanager.png`,
+            customLogoFallback: `file://${Quickshell.shellPath("assets/icons/ii-filemanager.svg")}`,
+            customMonoLogo: `file://${FileUtils.trimFileProtocol(Directories.state)}/user/generated/apps/ii-filemanager-mono.png`,
+            customMonoLogoFallback: `file://${Quickshell.shellPath("assets/icons/ii-filemanager-symbolic.svg")}`,
+            customIiPackLogo: `file://${FileUtils.trimFileProtocol(Directories.state)}/user/generated/apps/ii-filemanager-iipack.png`,
+            category: "shell",
+            searchable: true,
+            enabled: () => Config.options.fileManagerApp?.enable ?? true
+        },
+        { id: "vitals", name: "Vitals", icon: "ecg_heart", category: "shell", searchable: true, enabled: () => true }
     ]
 
     /// The shell's own windowed apps. Search lists them as apps rather than as actions.
-    readonly property var appIds: ["notes", "clock", "easyEffects", "usage", "modes", "email", "calendar", "gallery", "filemanager"]
+    readonly property var appIds: ["notes", "clock", "easyEffects", "usage", "modes", "email", "calendar", "gallery", "filemanager", "vitals"]
 
     readonly property var actions: TouchGestureActionRegistry.actions.concat(root.extraActions).map(action => Object.assign({}, action, {
         keywords: action.keywords ?? root.keywordsFor(action),
@@ -88,6 +116,10 @@ Singleton {
         }
         if (actionId === "filemanager") {
             GlobalStates.openFileManagerApp("");
+            return;
+        }
+        if (actionId === "vitals") {
+            GlobalStates.openVitalsApp("");
             return;
         }
         // Opening from search must not close an app that is already open behind it; the

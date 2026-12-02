@@ -22,23 +22,38 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+MD_EXTS = {"md", "mdx"}
+ROM_EXTS = {"nsp", "xci", "rvz", "gcm", "chd", "cso", "gba", "gb", "gbc", "sfc", "smc", "z64", "nds"}
+VEC_EXTS = {"svg", "eps", "ai"}
+FNT_EXTS = {"ttf", "otf", "woff", "woff2"}
+MDL_EXTS = {"obj", "glb", "gltf", "fbx", "stl", "dae", "3ds", "3mf"}
+EBK_EXTS = {"epub", "mobi", "azw3", "cbz", "cbr"}
+DB_EXTS = {"db", "sqlite", "sqlite3", "sqlitedb", "mdb"}
+KEY_EXTS = {"pem", "key", "pub", "crt", "cer", "p12", "gpg", "asc"}
+SUB_EXTS = {"srt", "vtt", "ass", "ssa", "sub"}
+COD_NAMES = {
+    "dockerfile", "docker-compose.yml", "makefile", "cmakelists.txt",
+    "package.json", "build.gradle.kts", ".gitignore", "nginx.conf", "tailwind.config.js",
+}
 IMG_EXTS = {
-    "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "svg",
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif",
     "raw", "cr3", "nef", "arw", "dng", "tiff", "tif", "ico",
 }
 VID_EXTS = {"mp4", "mov", "mkv", "webm", "avi", "m4v", "flv", "wmv", "ogv", "3gp"}
 AUD_EXTS = {"mp3", "flac", "wav", "ogg", "m4a", "opus", "aac", "wma", "aiff"}
 DOC_EXTS = {"docx", "odt", "doc", "rtf"}
 SHT_EXTS = {"xlsx", "ods", "csv", "tsv", "xls"}
-SLD_EXTS = {"pptx", "odp", "key", "ppt"}
+SLD_EXTS = {"pptx", "odp", "ppt"}
 COD_EXTS = {
-    "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "py", "rs", "qml", "sh", "bash", "zsh", "fish",
-    "css", "scss", "html", "htm", "xml", "yaml", "yml", "toml", "conf", "ini", "lua", "c", "cc",
-    "cpp", "h", "hpp", "go", "java", "kt", "kts", "swift", "rb", "php", "sql", "cmake", "nix", "zig",
+    "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "py", "pyw", "ipynb", "rs", "qml", "sh", "bash", "zsh", "fish",
+    "css", "scss", "sass", "html", "htm", "xml", "yaml", "yml", "toml", "conf", "ini", "lua", "c", "cc",
+    "cpp", "cxx", "h", "hpp", "go", "java", "kt", "kts", "swift", "rb", "php", "cs", "dart", "sql", "r", "zig",
+    "hs", "ex", "exs", "erl", "scala", "vue", "svelte", "astro", "jl", "pl", "f90", "nim", "ml", "clj", "sol",
+    "wat", "wasm", "graphql", "gql", "tf", "tex", "cmake", "nix",
 }
 ARC_EXTS = {"zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "zst", "lz4"}
 APP_EXTS = {"deb", "exe", "appimage", "flatpak", "desktop", "apk", "rpm", "msi", "dmg", "pkg"}
-DES_EXTS = {"fig", "sketch", "psd", "blend", "kra", "xcf", "ai", "indd", "afdesign", "afphoto"}
+DES_EXTS = {"fig", "sketch", "psd", "blend", "kra", "xcf", "indd", "afdesign", "afphoto"}
 ISO_EXTS = {"iso", "img", "qcow2", "vdi", "vmdk"}
 REAL_FS = {
     "ext4", "ext3", "ext2", "btrfs", "xfs", "zfs", "ntfs", "ntfs3", "fuseblk",
@@ -74,7 +89,34 @@ def ext_of(name: str) -> str:
 def kind_from_name(name: str, is_dir: bool) -> str:
     if is_dir:
         return "folder"
+    low = name.lower()
     e = ext_of(name).lower()
+    if e in MD_EXTS:
+        return "markdown"
+    if e in ROM_EXTS:
+        return "rom"
+    if e in VEC_EXTS:
+        return "vector"
+    if e in FNT_EXTS:
+        return "font"
+    if e in MDL_EXTS:
+        return "model"
+    if e in EBK_EXTS:
+        return "ebook"
+    if e == "ics":
+        return "calendar"
+    if e == "vcf":
+        return "contact"
+    if e in DB_EXTS:
+        return "database"
+    if e == "log":
+        return "log"
+    if e in KEY_EXTS:
+        return "key"
+    if e in SUB_EXTS:
+        return "subtitle"
+    if low in COD_NAMES or e in COD_EXTS:
+        return "code"
     if e in IMG_EXTS:
         return "image"
     if e in VID_EXTS:
@@ -89,8 +131,6 @@ def kind_from_name(name: str, is_dir: bool) -> str:
         return "sheet"
     if e in SLD_EXTS:
         return "slides"
-    if e in COD_EXTS:
-        return "code"
     if e in ARC_EXTS:
         return "archive"
     if e in APP_EXTS:
@@ -321,8 +361,20 @@ def cmd_roots(_args: argparse.Namespace) -> int:
                     continue
                 used = max(0, total - free_b)
                 rtype, icon, rem = "disk", "hard_drive_2", False
+                fs_disp = fstype
+                open_mnt = mnt
                 if fstype in ("cifs", "smb3", "nfs", "nfs4", "fuse.sshfs"):
                     rtype, icon = "network", "lan"
+                    if fstype == "fuse.sshfs":
+                        fs_disp = "SFTP"
+                        android_root = os.path.join(mnt, "storage/emulated/0")
+                        has_android = os.path.isdir(android_root)
+                        if has_android:
+                            open_mnt = android_root
+                        if dev == "ii-tools" or "/ii-tools/" in mnt or has_android:
+                            rtype, icon, rem = "phone", "smartphone", True
+                            if used == 0 and total == 1073741824000:
+                                total = used = free_b = 0
                 elif fstype == "fuse.rclone":
                     rtype, icon = "cloud", "cloud"
                 elif mnt.startswith(("/run/media/", "/media/")):
@@ -332,7 +384,7 @@ def cmd_roots(_args: argparse.Namespace) -> int:
                 label = "System" if mnt == "/" else os.path.basename(mnt)
                 roots.append({
                     "id": mnt, "type": rtype, "label": label, "model": dev, "icon": icon,
-                    "total": total, "used": used, "free": free_b, "fs": fstype, "mount": mnt, "removable": rem,
+                    "total": total, "used": used, "free": free_b, "fs": fs_disp, "mount": open_mnt, "removable": rem,
                 })
     except OSError:
         pass
@@ -665,6 +717,18 @@ def cmd_meta(args: argparse.Namespace) -> int:
         owner = pwd.getpwuid(st.st_uid).pw_name
     except KeyError:
         owner = str(st.st_uid)
+    try:
+        import grp as _grp
+        group = _grp.getgrgid(st.st_gid).gr_name
+    except Exception:
+        group = str(st.st_gid)
+    is_sym = stat.S_ISLNK(lst.st_mode)
+    sym_target = os.readlink(path) if is_sym else ""
+    sym_resolved = os.path.realpath(path) if is_sym and os.path.exists(path) else ""
+    perms = stat.S_IMODE(st.st_mode)
+    mode_str = stat.filemode(st.st_mode)[1:10]
+    is_exec = (not is_dir) and bool(st.st_mode & 0o111)
+    can_chmod = (st.st_uid == os.getuid() or os.getuid() == 0)
     meta: dict[str, str] = {}
     if kind == "image":
         dims = read_image_dimensions(path)
@@ -712,15 +776,85 @@ def cmd_meta(args: argparse.Namespace) -> int:
         "path": path,
         "size": int(st.st_size),
         "mtime": int(st.st_mtime * 1000),
-        "mode": f"{stat.S_IMODE(st.st_mode):04o}",
+        "mode": f"{perms:04o}",
+        "modeStr": mode_str,
+        "modeBits": int(perms),
         "owner": owner,
+        "group": group,
+        "isExecutable": is_exec,
+        "canChmod": can_chmod,
+        "isSymlink": is_sym,
+        "symlinkTarget": sym_target,
+        "symlinkResolved": sym_resolved,
+        "symlinkBroken": bool(is_sym and not os.path.exists(path)),
         "meta": meta,
     })
+
+
+def _cmd_du_fuse_parallel(path: str, limit: int) -> int:
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+    top_dirs = []
+    results = []
+    try:
+        with os.scandir(path) as it:
+            for ent in it:
+                if ent.name.startswith(".") or ent.name == "Android":
+                    continue
+                try:
+                    if ent.is_dir(follow_symlinks=False):
+                        top_dirs.append(ent.path)
+                    elif ent.is_file(follow_symlinks=False):
+                        results.append((ent.stat(follow_symlinks=False).st_size, ent.path, False))
+                except OSError:
+                    pass
+    except OSError:
+        return emit({"ok": True, "backend": "python", "items": []})
+
+    global_deadline = time.monotonic() + 6.5
+
+    def scan_dir(root_dir: str):
+        now = time.monotonic()
+        if now >= global_deadline:
+            return None
+        dir_deadline = min(global_deadline, now + 2.5)
+        total = 0
+        stack = [root_dir]
+        while stack and time.monotonic() < dir_deadline:
+            cur = stack.pop()
+            try:
+                with os.scandir(cur) as sit:
+                    for x in sit:
+                        try:
+                            if x.is_dir(follow_symlinks=False):
+                                stack.append(x.path)
+                            elif x.is_file(follow_symlinks=False):
+                                total += x.stat(follow_symlinks=False).st_size
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+        return (total, root_dir, True) if total > 0 else None
+
+    if top_dirs:
+        with ThreadPoolExecutor(max_workers=min(6, len(top_dirs))) as ex:
+            for r in ex.map(scan_dir, top_dirs):
+                if r is not None:
+                    results.append(r)
+
+    results.sort(key=lambda x: x[0], reverse=True)
+    items = []
+    for sz, p, is_dir in results[:limit]:
+        nm = os.path.basename(p)
+        items.append({"path": p, "name": nm, "size": sz, "isDir": is_dir, "kind": kind_from_name(nm, is_dir)})
+    return emit({"ok": True, "backend": "python", "items": items})
 
 
 def cmd_du(args: argparse.Namespace) -> int:
     path = expand_path(args.path)
     limit = max(1, int(args.limit))
+    if "/ii-tools/" in path or "/gvfs/" in path:
+        return _cmd_du_fuse_parallel(path, limit)
     rows = []
     try:
         r = subprocess.run(
@@ -758,31 +892,329 @@ def cmd_eject(args: argparse.Namespace) -> int:
 
 
 def cmd_compress(args: argparse.Namespace) -> int:
-    paths = [expand_path(p) for p in json.loads(args.paths_json or "[]")]
-    dest = expand_path(args.dest)
+    paths = [os.path.abspath(expand_path(p)) for p in json.loads(args.paths_json or "[]")]
+    dest = os.path.abspath(expand_path(args.dest))
     if not paths:
         return emit({"ok": False, "error": "No paths provided"}, 1)
+    parents = [os.path.dirname(p) or "/" for p in paths]
     try:
-        r = subprocess.run(["zip", "-r", "-q", dest, *paths], capture_output=True, timeout=120)
+        base_dir = os.path.commonpath(parents) or "/"
+    except ValueError:
+        base_dir = "/"
+    rel_paths = [os.path.relpath(p, base_dir) for p in paths]
+    try:
+        if os.path.exists(dest):
+            os.remove(dest)
+    except OSError:
+        pass
+    try:
+        r = subprocess.run(["zip", "-r", "-q", dest, *rel_paths], cwd=base_dir, capture_output=True, text=True, timeout=120)
         if r.returncode == 0:
             return emit({"ok": True, "backend": "python", "dest": dest})
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    return emit({"ok": False, "error": "zip failed"}, 1)
+        err = (r.stderr or r.stdout or "zip failed").strip()
+        return emit({"ok": False, "error": err}, 1)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return emit({"ok": False, "error": str(e)}, 1)
+
+
+def _strip_archive_ext(filename: str) -> str:
+    lower = filename.lower()
+    for ext in (".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.lz4", ".tar.lzma", ".tar.lz"):
+        if lower.endswith(ext) and len(filename) > len(ext):
+            return filename[:-len(ext)]
+    stem = Path(filename).stem
+    return stem if stem else (filename + "_extracted")
+
+
+def _unique_dest_path(dest_dir: str, name: str) -> str:
+    cand = os.path.join(dest_dir, name)
+    if not os.path.exists(cand):
+        return cand
+    p = Path(name)
+    stem, ext = (p.stem, p.suffix) if p.stem else (name, "")
+    for i in range(2, 10000):
+        nxt = os.path.join(dest_dir, f"{stem} ({i}){ext}")
+        if not os.path.exists(nxt):
+            return nxt
+    return os.path.join(dest_dir, f"{stem}-{int(time.time())}{ext}")
 
 
 def cmd_extract(args: argparse.Namespace) -> int:
     path = expand_path(args.path)
     dest = expand_path(args.dest)
     os.makedirs(dest, exist_ok=True)
-    e = ext_of(path).lower()
-    cmd = ["unzip", "-q", "-o", path, "-d", dest] if e == "zip" else ["tar", "-xf", path, "-C", dest]
+    lower = path.lower()
+
+    tar_exts = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tbz",
+                ".tar.xz", ".txz", ".tar.zst", ".tzst", ".tar.lz4", ".tar.lzma", ".tar.lz")
+    is_tar = any(lower.endswith(ext) for ext in tar_exts)
+
+    # Single-file compressed streams
+    if not is_tar and lower.endswith((".gz", ".bz2", ".xz", ".zst", ".lz4")):
+        stem = Path(path).stem or (os.path.basename(path) + ".out")
+        out_file = _unique_dest_path(dest, stem)
+        stream_tools = {
+            ".gz": ("gzip", ["gzip", "-dc", path]),
+            ".bz2": ("bzip2", ["bzip2", "-dc", path]),
+            ".xz": ("xz", ["xz", "-dc", path]),
+        }
+        for ext, (tool, cmd) in stream_tools.items():
+            if lower.endswith(ext):
+                try:
+                    with open(out_file, "wb") as f:
+                        r = subprocess.run(cmd, stdout=f, stderr=subprocess.PIPE, timeout=120)
+                    if r.returncode == 0:
+                        return emit({"ok": True, "backend": "python", "dest": dest, "extractedPath": out_file})
+                    try:
+                        os.remove(out_file)
+                    except OSError:
+                        pass
+                    return emit({"ok": False, "error": (r.stderr.decode("utf-8", "replace").strip() or "Extraction failed")}, 1)
+                except FileNotFoundError:
+                    return emit({"ok": False, "error": f"{tool} not found"}, 1)
+                except (OSError, subprocess.TimeoutExpired) as e:
+                    return emit({"ok": False, "error": str(e)}, 1)
+        cmd = ["zstd", "-d", "-f", "-q", path, "-o", out_file] if lower.endswith(".zst") else ["lz4", "-d", "-f", "-q", path, out_file]
+        tool = "zstd" if lower.endswith(".zst") else "lz4"
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if r.returncode == 0:
+                return emit({"ok": True, "backend": "python", "dest": dest, "extractedPath": out_file})
+            return emit({"ok": False, "error": (r.stderr or r.stdout or "Extraction failed").strip()}, 1)
+        except FileNotFoundError:
+            return emit({"ok": False, "error": f"{tool} not found"}, 1)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return emit({"ok": False, "error": str(e)}, 1)
+
+    # Smart Extract via same-filesystem staging dir
+    stage = os.path.join(dest, f".fm-extract-{os.getpid()}-{int(time.time())}")
+    shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(stage, exist_ok=True)
+
+    def try_cmds(cmds, missing_hint):
+        last_err = ""
+        any_ran = False
+        ok = False
+        for cmd in cmds:
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                if r.returncode == 0:
+                    ok = True
+                    break
+                any_ran = True
+                detail = (r.stderr or r.stdout or "").strip()
+                if detail:
+                    last_err = detail
+            except FileNotFoundError:
+                continue
+            except (OSError, subprocess.TimeoutExpired) as e:
+                any_ran = True
+                last_err = str(e)
+        if not ok:
+            shutil.rmtree(stage, ignore_errors=True)
+            return emit({"ok": False, "error": (last_err or "Extraction failed") if any_ran else missing_hint}, 1)
+        entries = os.listdir(stage)
+        if not entries:
+            shutil.rmtree(stage, ignore_errors=True)
+            return emit({"ok": False, "error": "Archive is empty"}, 1)
+        if len(entries) == 1:
+            final_path = _unique_dest_path(dest, entries[0])
+            os.rename(os.path.join(stage, entries[0]), final_path)
+            shutil.rmtree(stage, ignore_errors=True)
+        else:
+            folder_name = _strip_archive_ext(os.path.basename(path))
+            final_path = _unique_dest_path(dest, folder_name)
+            os.rename(stage, final_path)
+        return emit({"ok": True, "backend": "python", "dest": dest, "extractedPath": final_path})
+
+    if is_tar:
+        cmds = [["tar", "-xf", path, "-C", stage]]
+        if lower.endswith((".tar.zst", ".tzst")):
+            cmds.append(["tar", "--zstd", "-xf", path, "-C", stage])
+        if lower.endswith(".tar.lz4"):
+            cmds.append(["tar", "-I", "lz4", "-xf", path, "-C", stage])
+        cmds.append(["bsdtar", "-xf", path, "-C", stage])
+        return try_cmds(cmds, "tar/bsdtar not found")
+
+    if lower.endswith((".zip", ".jar", ".apk", ".cbz", ".epub")):
+        return try_cmds([
+            ["unzip", "-q", "-o", path, "-d", stage],
+            ["7z", "x", "-y", f"-o{stage}", path],
+            ["7za", "x", "-y", f"-o{stage}", path],
+            ["bsdtar", "-xf", path, "-C", stage],
+        ], "Install unzip or 7z to extract ZIP archives")
+
+    if lower.endswith(".7z"):
+        return try_cmds([
+            ["7z", "x", "-y", f"-o{stage}", path],
+            ["7za", "x", "-y", f"-o{stage}", path],
+            ["7zz", "x", "-y", f"-o{stage}", path],
+            ["bsdtar", "-xf", path, "-C", stage],
+        ], "Install p7zip (7z) to extract .7z archives")
+
+    if lower.endswith((".rar", ".cbr")):
+        stage_slash = stage if stage.endswith("/") else (stage + "/")
+        return try_cmds([
+            ["unrar", "x", "-o+", "-y", path, stage_slash],
+            ["unar", "-f", "-o", stage, path],
+            ["7z", "x", "-y", f"-o{stage}", path],
+            ["bsdtar", "-xf", path, "-C", stage],
+        ], "Install unrar, unar, or 7z to extract .rar archives")
+
+    return try_cmds([
+        ["7z", "x", "-y", f"-o{stage}", path],
+        ["bsdtar", "-xf", path, "-C", stage],
+        ["tar", "-xf", path, "-C", stage],
+    ], "Unsupported archive format")
+
+def cmd_chmod(args: argparse.Namespace) -> int:
+    path = expand_path(args.path)
     try:
-        if subprocess.run(cmd, capture_output=True, timeout=120).returncode == 0:
-            return emit({"ok": True, "backend": "python", "dest": dest})
-    except (OSError, subprocess.TimeoutExpired):
+        val = int(args.mode, 8)
+        os.chmod(path, val)
+        st = os.stat(path)
+        perms = stat.S_IMODE(st.st_mode)
+        return emit({
+            "ok": True,
+            "backend": "python",
+            "mode": f"{perms:04o}",
+            "modeStr": stat.filemode(st.st_mode)[1:10],
+            "modeBits": int(perms),
+            "isExecutable": (not stat.S_ISDIR(st.st_mode)) and bool(st.st_mode & 0o111),
+        })
+    except (OSError, ValueError) as exc:
+        return emit({"ok": False, "error": str(exc)}, 1)
+
+
+def cmd_checksum(args: argparse.Namespace) -> int:
+    import hashlib
+    path = expand_path(args.path)
+    if not os.path.isfile(path):
+        return emit({"ok": False, "error": "Not a readable file"}, 1)
+    h256 = hashlib.sha256()
+    hmd5 = hashlib.md5()
+    try:
+        with open(path, "rb") as f:
+            while True:
+                buf = f.read(256 * 1024)
+                if not buf:
+                    break
+                h256.update(buf)
+                hmd5.update(buf)
+        return emit({"ok": True, "backend": "python", "path": path, "sha256": h256.hexdigest(), "md5": hmd5.hexdigest()})
+    except OSError as exc:
+        return emit({"ok": False, "error": str(exc)}, 1)
+
+
+def cmd_archive_list(args: argparse.Namespace) -> int:
+    path = expand_path(args.path)
+    lower = path.lower()
+    entries: list[str] = []
+    try:
+        if lower.endswith((".zip", ".jar", ".apk", ".cbz")):
+            import zipfile
+            with zipfile.ZipFile(path, "r") as zf:
+                entries = zf.namelist()
+        elif lower.endswith((".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")):
+            import tarfile
+            with tarfile.open(path, "r:*") as tf:
+                entries = [m.name + ("/" if m.isdir() else "") for m in tf.getmembers()]
+        else:
+            r = subprocess.run(["7z", "l", "-slt", path], capture_output=True, text=True, timeout=15)
+            if r.returncode == 0:
+                in_list = False
+                for line in r.stdout.splitlines():
+                    if line.strip() == "----------":
+                        in_list = True
+                        continue
+                    if in_list and line.startswith("Path = "):
+                        entries.append(line[7:])
+    except Exception as exc:
+        return emit({"ok": False, "error": str(exc)}, 1)
+    return emit({
+        "ok": True,
+        "backend": "python",
+        "path": path,
+        "totalCount": len(entries),
+        "entries": [{"name": e, "isDir": e.endswith("/")} for e in entries[:500]],
+    })
+
+
+def cmd_complete(args: argparse.Namespace) -> int:
+    prefix = expand_path(args.prefix or "") or (str(Path.home()) + "/")
+    if prefix.endswith("/"):
+        d, stem = prefix, ""
+    else:
+        d, stem = os.path.dirname(prefix) or "/", os.path.basename(prefix)
+    low = stem.lower()
+    show_hidden = stem.startswith(".")
+    matches = []
+    try:
+        with os.scandir(d) as it:
+            for ent in it:
+                if not ent.is_dir(follow_symlinks=True):
+                    continue
+                if not show_hidden and ent.name.startswith("."):
+                    continue
+                if low and not ent.name.lower().startswith(low):
+                    continue
+                matches.append(ent.path.rstrip("/") + "/")
+    except OSError:
         pass
-    return emit({"ok": False, "error": "Extraction failed"}, 1)
+    matches.sort()
+    return emit({"ok": True, "backend": "python", "items": matches[:16]})
+
+
+def cmd_batch_rename(args: argparse.Namespace) -> int:
+    flat = json.loads(args.pairs_json or "[]")
+    if len(flat) < 2 or len(flat) % 2 != 0:
+        return emit({"ok": False, "error": "Invalid rename pairs"}, 1)
+    tag = f"{os.getpid()}-{int(time.time())}"
+    staged = []
+    errs = []
+    for i in range(0, len(flat), 2):
+        s, d = expand_path(flat[i]), expand_path(flat[i + 1])
+        if s == d:
+            continue
+        tmp = os.path.join(os.path.dirname(s), f".fm-br-{tag}-{i // 2}")
+        try:
+            os.rename(s, tmp)
+            staged.append((s, d, tmp))
+        except OSError as exc:
+            errs.append(f"{os.path.basename(s)}: {exc}")
+    done = []
+    for s, d, tmp in staged:
+        try:
+            os.rename(tmp, d)
+            done.append({"from": s, "to": d})
+        except OSError as exc:
+            errs.append(f"{os.path.basename(d)}: {exc}")
+            try:
+                os.rename(tmp, s)
+            except OSError:
+                pass
+    return emit({"ok": bool(done or not errs), "backend": "python", "count": len(done), "renamed": done, "errors": errs}, 0 if (done or not errs) else 1)
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    import select
+    path = expand_path(args.path)
+    last_sig = None
+    while True:
+        r, _, _ = select.select([sys.stdin], [], [], 1.0)
+        if r:
+            line = sys.stdin.readline()
+            if not line or "stop" in line or "quit" in line:
+                return 0
+        try:
+            st = os.stat(path)
+            sig = (st.st_mtime_ns, len(os.listdir(path)))
+        except OSError:
+            sig = None
+        if last_sig is not None and sig != last_sig:
+            sys.stdout.write(json.dumps({"event": "changed", "path": path}) + "\n")
+            sys.stdout.flush()
+        last_sig = sig
 
 
 def main() -> int:
@@ -825,8 +1257,27 @@ def main() -> int:
     p_rn.add_argument("--path", default="")
     p_rn.add_argument("--name", default="")
 
+    p_br = sub.add_parser("batch-rename")
+    p_br.add_argument("--pairs-json", default="[]")
+
     p_mt = sub.add_parser("meta")
     p_mt.add_argument("--path", default="")
+
+    p_cm = sub.add_parser("chmod")
+    p_cm.add_argument("--path", default="")
+    p_cm.add_argument("--mode", default="")
+
+    p_cs = sub.add_parser("checksum")
+    p_cs.add_argument("--path", default="")
+
+    p_al = sub.add_parser("archive-list")
+    p_al.add_argument("--path", default="")
+
+    p_co = sub.add_parser("complete")
+    p_co.add_argument("--prefix", default="")
+
+    p_wa = sub.add_parser("watch")
+    p_wa.add_argument("--path", default=str(Path.home()))
 
     p_du = sub.add_parser("du")
     p_du.add_argument("--path", default=str(Path.home()))
@@ -853,7 +1304,7 @@ def main() -> int:
 
     args, _unknown = ap.parse_known_args()
     handlers = {
-        "ping": lambda _a: emit({"ok": True, "backend": "python", "version": 1}),
+        "ping": lambda _a: emit({"ok": True, "backend": "python", "version": 2}),
         "list": cmd_list,
         "search": cmd_search,
         "roots": cmd_roots,
@@ -866,7 +1317,13 @@ def main() -> int:
         "mkdir": cmd_mkdir,
         "touch": cmd_touch,
         "rename": cmd_rename,
+        "batch-rename": cmd_batch_rename,
         "meta": cmd_meta,
+        "chmod": cmd_chmod,
+        "checksum": cmd_checksum,
+        "archive-list": cmd_archive_list,
+        "complete": cmd_complete,
+        "watch": cmd_watch,
         "du": cmd_du,
         "eject": cmd_eject,
         "compress": cmd_compress,
