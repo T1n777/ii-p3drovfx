@@ -3996,6 +3996,8 @@ Singleton {
             root._resolveFilesMount(dev, "", "", "bad_reply");
             return;
         }
+        const peer = root.peers.find(p => p.id === dev);
+        const deviceName = String(peer?.name || peer?.model || "");
         const dir = root._filesDir(dev);
         const paths = Array.isArray(m.paths) ? m.paths.map(String) : [];
         // Internal storage first; the folder above it shows every volume.
@@ -4004,15 +4006,16 @@ Singleton {
         filesMount.dir = dir;
         filesMount.open = open;
         filesMount.environment = { IILINK_PW: String(m.password ?? "") };
-        filesMount.command = ["bash", "-c",
-            'set -e; fusermount3 -uz -- "$1" 2>/dev/null || true; '
-            + 'mkdir -p -m 700 -- "$1"; '
-            + 'printf "[%s]:%s %s\n" "$2" "$3" "$4" > "$5"; '
-            + 'printf %s "$IILINK_PW" | sshfs -p "$3" -o password_stdin,reconnect,ServerAliveInterval=15,ServerAliveCountMax=3,'
-            + 'UserKnownHostsFile="$5",StrictHostKeyChecking=yes,PubkeyAuthentication=no,idmap=user,'
-            + 'uid=$(id -u),gid=$(id -g),follow_symlinks,fsname=ii-tools '
-            + '"$6@$2:/" "$1"',
-            "mount", dir, addr, String(port), key, `${root.stateDir}/files_known_hosts`, String(m.user ?? "iitools")];
+        filesMount.command = [
+            "python3", `${Directories.scriptPath}/iiLink/mount_files.py`,
+            "--dir", dir,
+            "--addr", addr,
+            "--port", String(port),
+            "--host-key", key,
+            "--known-hosts", `${root.stateDir}/files_known_hosts`,
+            "--user", String(m.user ?? "iitools"),
+            "--device-name", deviceName
+        ];
         filesMount.running = true;
     }
 
