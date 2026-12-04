@@ -94,7 +94,7 @@ ContentPage {
 
         StyledText {
             Layout.fillWidth: true
-            visible: !HyprlandBinds.ready
+            visible: !HyprlandBinds.ready || !HyprlandGui.ready
             text: Translation.tr("Reading the config files…")
             font.pixelSize: Appearance.font.pixelSize.small
             color: Appearance.colors.colSubtext
@@ -212,6 +212,7 @@ ContentPage {
         icon: "apps"
 
         HyprToggle {
+            enabled: HyprlandGui.ready && HyprlandBinds.ready
             readonly property string notesBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "N")
             readonly property var notesBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
                 && (String(row.action ?? "").includes("quickshell:notesOpen")
@@ -229,7 +230,7 @@ ContentPage {
             badgeText: notesBindRow ? activeKeyLabel : ""
             textOn: Translation.tr("Bound to %1 in custom/keybinds.lua. Click Apply in the corner to save.").arg(activeKeyLabel)
             textOff: Translation.tr("Not bound. Enable to bind Super + Alt + N to open the standalone Notes app.")
-            checked: notesBindRow !== null
+            switchOn: notesBindRow !== null
             onRequested: wanted => {
                 if (wanted) {
                     HyprlandBinds.saveBind(
@@ -248,6 +249,7 @@ ContentPage {
         }
 
         HyprToggle {
+            enabled: HyprlandGui.ready && HyprlandBinds.ready
             readonly property string clockBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "T")
             readonly property var clockBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
                 && (String(row.action ?? "").includes("quickshell:clockOpen")
@@ -289,6 +291,7 @@ ContentPage {
         }
 
         HyprToggle {
+            enabled: HyprlandGui.ready && HyprlandBinds.ready
             readonly property string emailBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "M")
             readonly property var emailBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
                 && String(row.action ?? "").includes("quickshell:emailOpen")) ?? null
@@ -329,6 +332,7 @@ ContentPage {
         }
 
         HyprToggle {
+            enabled: HyprlandGui.ready && HyprlandBinds.ready
             readonly property string calendarBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "C")
             readonly property var calendarBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
                 && String(row.action ?? "").includes("quickshell:calendarOpen")) ?? null
@@ -369,6 +373,7 @@ ContentPage {
         }
 
         HyprToggle {
+            enabled: HyprlandGui.ready && HyprlandBinds.ready
             readonly property string galleryBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "G")
             readonly property var galleryBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
                 && String(row.action ?? "").includes("quickshell:galleryOpen")) ?? null
@@ -409,6 +414,7 @@ ContentPage {
         }
 
         HyprToggle {
+            enabled: HyprlandGui.ready && HyprlandBinds.ready
             readonly property string fileManagerBindId: HyprlandBinds.bindId(["SUPER", "ALT"], "F")
             readonly property var fileManagerBindRow: HyprlandBinds.effective.find(row => row.kind === "bind"
                 && String(row.action ?? "").includes("quickshell:fileManagerOpen")) ?? null
